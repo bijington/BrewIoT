@@ -41,7 +41,9 @@ jobs:
           global-json-file: global.json
       - name: Select Xcode 27.2 for MAUI 11
         if: runner.os == 'macOS'
-        run: echo "DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer" >> "$GITHUB_ENV"
+        run: |
+          sudo xcode-select --switch /Applications/Xcode_27.2.app/Contents/Developer
+          xcodebuild -version
       - uses: actions/setup-java@v5
         if: matrix.platform == 'android'
         with:
@@ -52,4 +54,15 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
       - run: dotnet workload install maui-${{ matrix.platform }}
-      - run: dotnet build client/BrewIoT.Client -p:BrewIoTClientTarget=${{ matrix.tfm }} -f ${{ matrix.tfm }}
+      - name: Build MAUI
+        shell: bash
+        run: |
+          cd -P .
+          if ! dotnet build client/BrewIoT.Client -p:BrewIoTClientTarget=${{ matrix.tfm }} -f ${{ matrix.tfm }} -flp:ErrorsOnly\;LogFile=build-errors.log; then
+            if [[ -s build-errors.log ]]; then
+              head -n 5 build-errors.log | while IFS= read -r message; do
+                echo "::error::${message//%/%25}"
+              done
+            fi
+            exit 1
+          fi
