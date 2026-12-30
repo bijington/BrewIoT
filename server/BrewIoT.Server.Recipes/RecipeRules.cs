@@ -8,7 +8,7 @@ public static class RecipeRules
     public static decimal Scale(string field) => field switch
     {
         "Quantity" => 1_000_000m,
-        "TargetOriginalGravity" or "TargetFinalGravity" => 100_000m,
+        var name when name.EndsWith("Gravity", StringComparison.Ordinal) => 100_000m,
         _ => 1_000m
     };
 

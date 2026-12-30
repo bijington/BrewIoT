@@ -5,6 +5,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BrewIoT.Server.ApiService.Controllers;
 
+using Device = BrewIoT.Shared.Models.Device;
+
 [Route("[controller]")]
 [ApiController]
 public class DeviceController : ControllerBase

@@ -4,6 +4,8 @@ using Entity = BrewIoT.Server.Data.Models;
 
 namespace BrewIoT.Server.ApiService;
 
+using Device = BrewIoT.Shared.Models.Device;
+
 // Project only the columns exposed by the existing clients, before materialising the query.
 internal static class LegacyProjections
 {

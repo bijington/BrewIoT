@@ -82,7 +82,9 @@ public partial class BrewContext
         ingredient.HasOne(i => i.Other).WithOne().HasForeignKey<OtherIngredientDetail>("IngredientId").OnDelete(DeleteBehavior.Restrict);
         model.Entity<OtherIngredientDetail>().HasKey("IngredientId");
 
-        foreach (var entity in model.Model.GetEntityTypes().Where(e => e.ClrType.Namespace == typeof(BeerRecipe).Namespace))
+        ConfigureRuns(model);
+        foreach (var entity in model.Model.GetEntityTypes().Where(e =>
+            e.ClrType.Namespace == typeof(BeerRecipe).Namespace || e.ClrType.Namespace == typeof(Runs.ControllerJob).Namespace))
         {
             foreach (var property in entity.GetProperties())
             {
@@ -91,7 +93,8 @@ public partial class BrewContext
                 if (type == typeof(Guid))
                     property.ValueGenerated = Microsoft.EntityFrameworkCore.Metadata.ValueGenerated.Never;
                 if (type == typeof(string))
-                    property.SetMaxLength(name is "Notes" or "Instructions" or "Description" ? 8000 : 200);
+                    property.SetMaxLength(name.EndsWith("Json", StringComparison.Ordinal) ? 32768 :
+                        name is "Notes" or "Instructions" or "Description" ? 8000 : 200);
                 if (type.IsEnum)
                 {
                     property.SetProviderClrType(typeof(string));
@@ -106,8 +109,18 @@ public partial class BrewContext
         }
     }
 
+    static long Fixed(decimal value, decimal scale)
+    {
+        var encoded = checked((long)(value * scale));
+        return encoded / scale == value ? encoded : throw new ArgumentOutOfRangeException(nameof(value));
+    }
+
     static ValueConverter NumberConverter(string name)
     {
+        if (name is "HeatingOutput" or "CoolingOutput")
+            return new ValueConverter<decimal, int>(v => checked((int)Fixed(v, 10000m)), v => v / 10000m);
+        if (name == "Value")
+            return new ValueConverter<decimal, long>(v => Fixed(v, 1000000m), v => v / 1000000m);
         var scale = RecipeRules.Scale(name);
         if (RecipeRules.UsesInt32(name))
             return new ValueConverter<decimal, int>(v => checked((int)RecipeRules.Encode(name, v)), v => v / scale);

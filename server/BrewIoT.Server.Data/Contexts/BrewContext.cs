@@ -5,7 +5,7 @@ namespace BrewIoT.Server.Data.Contexts;
 
 public partial class BrewContext(DbContextOptions options) : DbContext(options)
 {
-    public DbSet<Device> Devices => Set<Device>();
+    public DbSet<Models.Device> Devices => Set<Models.Device>();
     
     public DbSet<DeviceReading> DeviceReadings => Set<DeviceReading>();
     

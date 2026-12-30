@@ -1,6 +1,6 @@
 # BrewIoT — implementation roadmap
 
-**Status:** [M0 audit](AUDIT.md) reviewed and approved. BIOT-004 and BIOT-005 verified in [CI run 52775703529](https://github.com/bijington/BrewIoT/actions/runs/52775703529) at `900e69d`. Linux server, SQLite smoke test, Pi ARM64 cross-build and all four MAUI builds passed. See [build notes](../README.md). [BIOT-006](CONTRACTS.md) verified locally with contract tests and SQLite smoke checks. [BIOT-007](RECIPES.md) verified locally against SQLite and PostgreSQL 17. BIOT-008 onward unstarted.
+**Status:** [M0 audit](AUDIT.md) reviewed and approved. BIOT-004 and BIOT-005 verified in [CI run 52775703529](https://github.com/bijington/BrewIoT/actions/runs/52775703529) at `900e69d`. Linux server, SQLite smoke test, Pi ARM64 cross-build and all four MAUI builds passed. See [build notes](../README.md). [BIOT-006](CONTRACTS.md) verified locally with contract tests and SQLite smoke checks. [BIOT-007](RECIPES.md) verified locally against SQLite and PostgreSQL 17. [BIOT-008](RUNS.md) verified locally on SQLite and PostgreSQL 17. BIOT-009 onward unstarted.
 **Authority:** SPECIFICATION.md contains complete requirements and technical details. AGENTS.md governs implementation. This roadmap sequences those requirements; it does not replace them.
 
 ## Operating model

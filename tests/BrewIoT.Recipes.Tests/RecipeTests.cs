@@ -11,7 +11,7 @@ using Xunit;
 
 namespace BrewIoT.Recipes.Tests;
 
-public class RecipeTests
+public partial class RecipeTests
 {
     static readonly DateTimeOffset Now = DateTimeOffset.UnixEpoch.AddTicks(123456789);
     readonly BeerRecipe recipe = new() { Name = "Amber", CreatedUtc = Now, UpdatedUtc = Now };
@@ -113,7 +113,9 @@ public class RecipeTests
     }
 
     [Fact]
-    public async Task Sqlite()
+    public Task Sqlite() => WithSqlite(Exercise);
+
+    static async Task WithSqlite(Func<Factory, Task> exercise)
     {
         var path = Path.GetTempFileName();
         try
@@ -123,7 +125,7 @@ public class RecipeTests
             await db.GetService<IMigrator>().MigrateAsync("20251112192245_InitialCreate");
             db.Recipes.Add(new() { Name = "Legacy" });
             await db.SaveChangesAsync();
-            await Exercise(new(() => new BrewContext(options)));
+            await exercise(new(() => new BrewContext(options)));
             Assert.Equal("Legacy", (await db.Recipes.AsNoTracking().SingleAsync()).Name);
         }
         finally { File.Delete(path); }
@@ -139,7 +141,9 @@ public class RecipeTests
     }
 
     [PostgresFact]
-    public async Task Postgres()
+    public Task Postgres() => WithPostgres(Exercise);
+
+    static async Task WithPostgres(Func<Factory, Task> exercise)
     {
         var schema = $"recipe_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("BREWIOT_TEST_POSTGRES"))
@@ -152,7 +156,7 @@ public class RecipeTests
         var create = $"CREATE SCHEMA {identifier}";
         var drop = $"DROP SCHEMA {identifier} CASCADE";
         await db.Database.ExecuteSqlRawAsync(create);
-        try { await Exercise(new(() => new PostgresBrewContext(options))); }
+        try { await exercise(new(() => new PostgresBrewContext(options))); }
         finally { await db.Database.ExecuteSqlRawAsync(drop); }
     }
 
@@ -201,6 +205,7 @@ public class RecipeTests
         Assert.True(error is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation }
             or Microsoft.Data.Sqlite.SqliteException { SqliteExtendedErrorCode: 787 });
         Same(keg, await store.ReadAsync(keg.Id));
+
 
         db.Remove(await db.Set<HopDetail>().SingleAsync());
         await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
