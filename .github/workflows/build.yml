@@ -30,8 +30,8 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, platform: android, tfm: net11.0-android }
-          - { os: macos-latest, platform: ios, tfm: net11.0-ios }
-          - { os: macos-latest, platform: maccatalyst, tfm: net11.0-maccatalyst }
+          - { os: xcode-27, platform: ios, tfm: net11.0-ios }
+          - { os: xcode-27, platform: maccatalyst, tfm: net11.0-maccatalyst }
           - { os: windows-latest, platform: windows, tfm: net11.0-windows10.0.19041.0 }
     runs-on: ${{ matrix.os }}
     steps:
@@ -39,6 +39,9 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
+      - name: Select Xcode 27.2 for MAUI 11
+        if: runner.os == 'macOS'
+        run: echo "DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v5
         if: matrix.platform == 'android'
         with:
