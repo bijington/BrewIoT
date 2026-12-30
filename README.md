@@ -49,10 +49,10 @@ The Pi command only cross-compiles. Do not use the current controller with physi
 Use MAUI 11 with the matching native tools. Select a single framework when restoring on an agent with only one platform workload. See [CI](.github/workflows/build.yml) for the complete matrix.
 
 ```sh
-dotnet build client/BrewIoT.Client -p:TargetFrameworks=net11.0-ios -f net11.0-ios
-dotnet build client/BrewIoT.Client -p:TargetFrameworks=net11.0-maccatalyst -f net11.0-maccatalyst
-dotnet build client/BrewIoT.Client -p:TargetFrameworks=net11.0-android -f net11.0-android
-dotnet build client/BrewIoT.Client -p:TargetFrameworks=net11.0-windows10.0.19041.0 -f net11.0-windows10.0.19041.0
+dotnet build client/BrewIoT.Client -p:BrewIoTClientTarget=net11.0-ios -f net11.0-ios
+dotnet build client/BrewIoT.Client -p:BrewIoTClientTarget=net11.0-maccatalyst -f net11.0-maccatalyst
+dotnet build client/BrewIoT.Client -p:BrewIoTClientTarget=net11.0-android -f net11.0-android
+dotnet build client/BrewIoT.Client -p:BrewIoTClientTarget=net11.0-windows10.0.19041.0 -f net11.0-windows10.0.19041.0
 ```
 
 Use Xcode 27.2 for the tested Apple workload. The minimum iOS version is 15 and Mac Catalyst is 17. Android targets API 37.0 with minimum API 24. Use JDK 21. If discovery finds an older JDK, pass `-p:JavaSdkDirectory="$JAVA_HOME" -p:AndroidSdkDirectory="$ANDROID_HOME"` with the appropriate local paths.

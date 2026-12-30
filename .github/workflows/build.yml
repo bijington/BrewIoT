@@ -44,7 +44,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - if: matrix.platform == 'android'
-        run: sdkmanager "platforms;android-37.0"
+      - uses: android-actions/setup-android@v3
+        if: matrix.platform == 'android'
+        with:
+          packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
       - run: dotnet workload install maui-${{ matrix.platform }}
-      - run: dotnet build client/BrewIoT.Client -p:TargetFrameworks=${{ matrix.tfm }} -f ${{ matrix.tfm }}
+      - run: dotnet build client/BrewIoT.Client -p:BrewIoTClientTarget=${{ matrix.tfm }} -f ${{ matrix.tfm }}
