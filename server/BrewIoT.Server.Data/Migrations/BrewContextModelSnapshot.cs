@@ -15,12 +15,36 @@ partial class BrewContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230201803_ControllerRuns";
+    public override string LastMigrationId => "20261230203048_LegacyMapping";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder.HasAnnotation("ProductVersion", "11.0.1");
+
+        modelBuilder.Entity("BrewIoT.Server.Data.Legacy.LegacyMapping", b =>
+            {
+                b.Property<string>("SourceTable")
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("SourceId")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("SourceJson")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("TargetId")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("SourceTable", "SourceId");
+
+                b.HasIndex("TargetId")
+                    .IsUnique();
+
+                b.ToTable("LegacyMapping");
+            });
 
         modelBuilder.Entity("BrewIoT.Server.Data.Models.Device", b =>
             {

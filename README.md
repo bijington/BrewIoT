@@ -40,7 +40,7 @@ python3 scripts/smoke-api.py
 dotnet build device/BrewIoT.Device.Pi -r linux-arm64
 ```
 
-The smoke test uses the Debug API, creates a temporary SQLite database and checks empty lists and legacy device, recipe, reading and job round trips over loopback. Normal API startup applies migrations to ConnectionStrings__BrewDb, defaulting to app.db. No existing data was identified for transfer. No database reset is needed.
+The smoke test uses the Debug API, creates a temporary SQLite database and checks empty lists and legacy device, recipe, reading and job round trips over loopback. Normal API startup applies migrations to `ConnectionStrings__BrewDb`, defaulting to SQLite `app.db` outside containers. See [database setup and recovery](docs/DATABASE.md) for optional PostgreSQL, offline import and backup verification.
 
 The Pi command only cross-compiles. Do not use the current controller with physical loads. Hardware configuration, startup registration and safety commissioning remain outstanding.
 

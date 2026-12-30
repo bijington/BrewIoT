@@ -107,25 +107,20 @@ public partial class RecipeTests
         }
     }
 
-    sealed class Factory(Func<BrewContext> create) : IDbContextFactory<BrewContext>
-    {
-        public BrewContext CreateDbContext() => create();
-    }
-
     [Fact]
     public Task Sqlite() => WithSqlite(Exercise);
 
-    static async Task WithSqlite(Func<Factory, Task> exercise)
+    static async Task WithSqlite(Func<BrewContextFactory, Task> exercise)
     {
         var path = Path.GetTempFileName();
         try
         {
-            var options = new DbContextOptionsBuilder<BrewContext>().UseSqlite($"Data Source={path};Pooling=False").Options;
-            await using var db = new BrewContext(options);
+            var factory = new BrewContextFactory("Sqlite", $"Data Source={path};Pooling=False", false);
+            await using var db = factory.CreateDbContext();
             await db.GetService<IMigrator>().MigrateAsync("20251112192245_InitialCreate");
             db.Recipes.Add(new() { Name = "Legacy" });
             await db.SaveChangesAsync();
-            await exercise(new(() => new BrewContext(options)));
+            await exercise(factory);
             Assert.Equal("Legacy", (await db.Recipes.AsNoTracking().SingleAsync()).Name);
         }
         finally { File.Delete(path); }
@@ -143,27 +138,34 @@ public partial class RecipeTests
     [PostgresFact]
     public Task Postgres() => WithPostgres(Exercise);
 
-    static async Task WithPostgres(Func<Factory, Task> exercise)
+    static async Task WithPostgres(Func<BrewContextFactory, Task> exercise)
     {
         var schema = $"recipe_{Guid.NewGuid():N}";
         var connection = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("BREWIOT_TEST_POSTGRES"))
             { SearchPath = schema, Pooling = false };
-        var options = new DbContextOptionsBuilder<PostgresBrewContext>().UseNpgsql(connection.ConnectionString).Options;
-        await using var db = new PostgresBrewContext(options);
+        var factory = new BrewContextFactory("Postgres", connection.ConnectionString, false);
+        await using var db = factory.CreateDbContext();
         // Identifiers cannot be SQL parameters. Only use the locally generated UUID above.
         using var builder = new NpgsqlCommandBuilder();
         var identifier = builder.QuoteIdentifier(schema);
         var create = $"CREATE SCHEMA {identifier}";
         var drop = $"DROP SCHEMA {identifier} CASCADE";
         await db.Database.ExecuteSqlRawAsync(create);
-        try { await exercise(new(() => new PostgresBrewContext(options))); }
+        try
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20261230152716_PostgresInitial");
+            db.Recipes.Add(new() { Name = "Legacy" });
+            await db.SaveChangesAsync();
+            await exercise(factory);
+            Assert.Equal("Legacy", (await db.Recipes.AsNoTracking().SingleAsync()).Name);
+        }
         finally { await db.Database.ExecuteSqlRawAsync(drop); }
     }
 
     static void Same(RecipeVersion expected, RecipeVersion actual) =>
         Assert.True(JsonNode.DeepEquals(JsonSerializer.SerializeToNode(expected), JsonSerializer.SerializeToNode(actual)));
 
-    async Task Exercise(Factory factory)
+    async Task Exercise(BrewContextFactory factory)
     {
         await using var db = factory.CreateDbContext();
         await db.Database.MigrateAsync();

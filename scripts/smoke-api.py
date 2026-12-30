@@ -1,7 +1,8 @@
-"""Check EF startup and read endpoints on an isolated, empty SQLite database."""
+"""Check API startup and import on temporary SQLite or a dedicated empty Postgres test database."""
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import tempfile
 import urllib.request
@@ -10,8 +11,20 @@ root = Path(__file__).resolve().parents[1]
 api = root / "server/BrewIoT.Server.ApiService/bin/Debug/net11.0/BrewIoT.Server.ApiService.dll"
 with tempfile.TemporaryDirectory() as directory:
     log = Path(directory) / "api.log"
-    env = dict(os.environ, ConnectionStrings__BrewDb=f"Data Source={directory}/smoke.db",
+    postgres = os.getenv("BREWIOT_SMOKE_POSTGRES")
+    database = Path(directory) / "smoke.db"
+    env = dict(os.environ, ConnectionStrings__BrewDb=postgres or f"Data Source={database}",
                ASPNETCORE_URLS="http://127.0.0.1:0", DOTNET_ENVIRONMENT="Production")
+    if postgres:
+        env["Database__Provider"] = "Postgres"
+    else:
+        env.pop("Database__Provider", None)
+
+    def maintenance(flag):
+        return subprocess.run(["dotnet", str(api), flag], cwd=directory, env=env, text=True,
+                              stdout=subprocess.PIPE, check=True, timeout=45).stdout
+
+    maintenance("--migrate-only")
     with log.open("w") as output:
         process = subprocess.Popen(["dotnet", str(api)], cwd=directory, env=env,
                                    stdout=output, stderr=subprocess.STDOUT)
@@ -58,9 +71,10 @@ with tempfile.TemporaryDirectory() as directory:
                     or job.get("device") or job.get("recipe") or request("job") != [job]):
                 raise RuntimeError("Unexpected job projection")
 
-            if not (Path(directory) / "smoke.db").is_file():
+            if not postgres and not database.is_file():
                 raise RuntimeError("Expected temporary SQLite database")
-            print("Fresh SQLite startup and legacy DTO round trips passed")
+            if postgres and database.exists():
+                raise RuntimeError("Unexpected local fallback database")
         except Exception:
             print(log.read_text())
             raise
@@ -71,3 +85,21 @@ with tempfile.TemporaryDirectory() as directory:
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
+
+    def check_import(expected):
+        report = next(json.loads(line) for line in maintenance("--import-legacy").splitlines()
+                      if line.startswith('{"Imported":'))
+        if (report["Imported"], report["Unchanged"]) != expected or report["Review"] or (
+                report["PreservedJobs"], report["PreservedReadings"]) != (1, 1):
+            raise RuntimeError("Unexpected import report")
+
+    check_import((2, 0))
+    if not postgres:
+        restored = Path(directory) / "restored.db"
+        with sqlite3.connect(database) as source, sqlite3.connect(restored) as target:
+            source.backup(target)
+            if target.execute("PRAGMA integrity_check").fetchall() != [("ok",)] or target.execute("PRAGMA foreign_key_check").fetchall():
+                raise RuntimeError("Failed restored database checks")
+        env["ConnectionStrings__BrewDb"] = f"Data Source={restored}"
+    check_import((0, 2))
+    print(f"{'Postgres' if postgres else 'SQLite'} startup, DTOs and repeatable import passed")

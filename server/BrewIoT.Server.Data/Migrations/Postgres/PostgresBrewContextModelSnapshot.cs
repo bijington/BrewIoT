@@ -16,7 +16,7 @@ partial class PostgresBrewContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230201805_ControllerRuns";
+    public override string LastMigrationId => "20261230203051_LegacyMapping";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,30 @@ partial class PostgresBrewContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("BrewIoT.Server.Data.Legacy.LegacyMapping", b =>
+            {
+                b.Property<string>("SourceTable")
+                    .HasMaxLength(32)
+                    .HasColumnType("character varying(32)");
+
+                b.Property<int>("SourceId")
+                    .HasColumnType("integer");
+
+                b.Property<string>("SourceJson")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<Guid>("TargetId")
+                    .HasColumnType("uuid");
+
+                b.HasKey("SourceTable", "SourceId");
+
+                b.HasIndex("TargetId")
+                    .IsUnique();
+
+                b.ToTable("LegacyMapping");
+            });
 
         modelBuilder.Entity("BrewIoT.Server.Data.Models.Device", b =>
             {

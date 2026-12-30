@@ -31,6 +31,18 @@ jobs:
           BREWIOT_TEST_POSTGRES: Host=localhost;Username=brewtest;Password=ci-only;Database=brewtest
       - run: python3 scripts/check-boundaries.py server/BrewIoT.Server.Recipes server/BrewIoT.Server.Web shared/BrewIoT.Shared.Models shared/BrewIoT.Device.Contracts device/BrewIoT.Device.Core
       - run: python3 scripts/smoke-api.py
+      - name: Smoke test PostgreSQL and restore a backup into a separate database
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          BREWIOT_SMOKE_POSTGRES: Host=localhost;Username=brewtest;Password=ci-only;Database=brewtest
+        run: |
+          python3 scripts/smoke-api.py
+          docker exec "$PG_CONTAINER" createdb -U brewtest restored
+          docker exec "$PG_CONTAINER" pg_dump -Fc -U brewtest brewtest |
+            docker exec -i "$PG_CONTAINER" pg_restore --exit-on-error -U brewtest -d restored
+          counts=$(docker exec "$PG_CONTAINER" psql -U brewtest -d restored -At -v ON_ERROR_STOP=1 \
+            -c 'SELECT count(*) FROM "LegacyMapping"; SELECT count(*) FROM "RecipeVersions"; SELECT count(*) FROM "OutboxCommand";')
+          test "$counts" = "$(printf '2\n1\n0')"
 
   pi:
     runs-on: ubuntu-latest

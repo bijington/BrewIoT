@@ -1,3 +1,4 @@
+using BrewIoT.Server.Data.Contexts;
 using System.Text;
 using BrewIoT.Device.Contracts.V1;
 using BrewIoT.Server.Data.Runs;
@@ -22,7 +23,7 @@ public partial class RecipeTests
             or Microsoft.Data.Sqlite.SqliteException { SqliteExtendedErrorCode: 787 });
     }
 
-    async Task ExerciseRuns(Factory factory)
+    async Task ExerciseRuns(BrewContextFactory factory)
     {
         await using var setup = factory.CreateDbContext();
         await setup.Database.MigrateAsync();
