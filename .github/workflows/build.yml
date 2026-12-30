@@ -7,6 +7,18 @@ permissions:
 jobs:
   server:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: brewtest
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: brewtest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U brewtest"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
@@ -14,7 +26,10 @@ jobs:
           global-json-file: global.json
       - run: dotnet build BrewIoT.Server.slnf
       - run: dotnet test tests/BrewIoT.Contracts.Tests
-      - run: python3 scripts/check-boundaries.py server/BrewIoT.Server.Web shared/BrewIoT.Shared.Models shared/BrewIoT.Device.Contracts device/BrewIoT.Device.Core
+      - run: dotnet test tests/BrewIoT.Recipes.Tests
+        env:
+          BREWIOT_TEST_POSTGRES: Host=localhost;Username=brewtest;Password=ci-only;Database=brewtest
+      - run: python3 scripts/check-boundaries.py server/BrewIoT.Server.Recipes server/BrewIoT.Server.Web shared/BrewIoT.Shared.Models shared/BrewIoT.Device.Contracts device/BrewIoT.Device.Core
       - run: python3 scripts/smoke-api.py
 
   pi:

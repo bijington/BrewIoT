@@ -3,7 +3,7 @@ using BrewIoT.Server.Data.Models;
 
 namespace BrewIoT.Server.Data.Contexts;
 
-public class BrewContext(DbContextOptions options) : DbContext(options)
+public partial class BrewContext(DbContextOptions options) : DbContext(options)
 {
     public DbSet<Device> Devices => Set<Device>();
     

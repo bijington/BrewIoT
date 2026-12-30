@@ -5,6 +5,7 @@ import sys
 
 root = Path(__file__).resolve().parents[1]
 checks = {
+    "server/BrewIoT.Server.Recipes": set(),
     "client/BrewIoT.Client": {"BrewIoT.Shared.Models"},
     "server/BrewIoT.Server.Web": {"BrewIoT.Shared.Models", "BrewIoT.Server.ServiceDefaults"},
     "shared/BrewIoT.Shared.Models": set(),
