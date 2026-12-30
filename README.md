@@ -46,7 +46,7 @@ The Pi command only cross-compiles. Do not use the current controller with physi
 
 ## MAUI
 
-Use MAUI 11 with the matching native tools. Select a single framework when restoring on an agent with only one platform workload. See [CI](.github/workflows/build.yml) for the complete matrix.
+Use MAUI 11 with workload set `11.0.101.1` and matching native tools. For example, `dotnet workload install maui-ios --version 11.0.101.1` pairs with Xcode 27.2. Select a single framework when restoring on an agent with only one platform workload. See [CI](.github/workflows/build.yml) for the complete matrix.
 
 ```sh
 dotnet build client/BrewIoT.Client -p:BrewIoTClientTarget=net11.0-ios -f net11.0-ios

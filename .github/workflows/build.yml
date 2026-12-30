@@ -53,7 +53,7 @@ jobs:
         if: matrix.platform == 'android'
         with:
           packages: 'platform-tools platforms;android-37.0 build-tools;37.0.0'
-      - run: dotnet workload install maui-${{ matrix.platform }}
+      - run: dotnet workload install maui-${{ matrix.platform }} --version 11.0.101.1
       - name: Build MAUI
         shell: bash
         run: |
