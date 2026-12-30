@@ -1,0 +1,50 @@
+name: Build
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet build BrewIoT.Server.slnf
+      - run: python3 scripts/smoke-api.py
+
+  pi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - run: dotnet build device/BrewIoT.Device.Pi -r linux-arm64
+
+  maui:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: android, tfm: net11.0-android }
+          - { os: macos-latest, platform: ios, tfm: net11.0-ios }
+          - { os: macos-latest, platform: maccatalyst, tfm: net11.0-maccatalyst }
+          - { os: windows-latest, platform: windows, tfm: net11.0-windows10.0.19041.0 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-java@v5
+        if: matrix.platform == 'android'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - if: matrix.platform == 'android'
+        run: sdkmanager "platforms;android-37.0"
+      - run: dotnet workload install maui-${{ matrix.platform }}
+      - run: dotnet build client/BrewIoT.Client -p:TargetFrameworks=${{ matrix.tfm }} -f ${{ matrix.tfm }}

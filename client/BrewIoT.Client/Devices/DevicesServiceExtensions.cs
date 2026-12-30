@@ -8,7 +8,7 @@ public static class DevicesServiceExtensions
 {
     public static IServiceCollection AddDevices(this IServiceCollection services, string apiUrl)
     {
-        services.AddRefitClient<IDeviceApiService>()
+        services.AddRefitGeneratedClient<IDeviceApiService>(ApiJsonContext.Default)
             .ConfigureHttpClient(c => c.BaseAddress = new Uri(apiUrl));
         
         Routing.RegisterRoute(nameof(DevicePage), typeof(DevicePage));

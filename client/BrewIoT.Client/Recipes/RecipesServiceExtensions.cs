@@ -8,7 +8,7 @@ public static class RecipesServiceExtensions
 {
     public static IServiceCollection AddRecipes(this IServiceCollection services, string apiUrl)
     {
-        services.AddRefitClient<IRecipeApiService>()
+        services.AddRefitGeneratedClient<IRecipeApiService>(ApiJsonContext.Default)
             .ConfigureHttpClient(c => c.BaseAddress = new Uri(apiUrl));
         
         Routing.RegisterRoute(nameof(RecipePage), typeof(RecipePage));

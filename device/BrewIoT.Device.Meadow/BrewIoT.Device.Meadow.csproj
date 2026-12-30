@@ -19,7 +19,7 @@
         <None Include="app.config.yaml">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
-        <None Include="wifi.config.yaml">
+        <None Include="wifi.config.yaml" Condition="Exists('wifi.config.yaml')">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
     </ItemGroup>

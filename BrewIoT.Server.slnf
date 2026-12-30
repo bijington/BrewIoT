@@ -1,0 +1,13 @@
+{
+  "solution": {
+    "path": "BrewIoT.sln",
+    "projects": [
+      "server\\BrewIoT.Server.AppHost\\BrewIoT.Server.AppHost.csproj",
+      "server\\BrewIoT.Server.ApiService\\BrewIoT.Server.ApiService.csproj",
+      "server\\BrewIoT.Server.ServiceDefaults\\BrewIoT.Server.ServiceDefaults.csproj",
+      "server\\BrewIoT.Server.Web\\BrewIoT.Server.Web.csproj",
+      "shared\\BrewIoT.Shared.Models\\BrewIoT.Shared.Models.csproj",
+      "server\\BrewIoT.Server.Data\\BrewIoT.Server.Data.csproj"
+    ]
+  }
+}
