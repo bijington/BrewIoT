@@ -40,10 +40,13 @@ namespace BrewIoT.Shared.Models
         public TimeSpan Duration { get; set; }
     }
 
-// Job - effectively the recipe
     public sealed class Job
     {
         public int Id { get; set; }
+
+        public int DeviceId { get; set; }
+
+        public int RecipeId { get; set; }
 
         public Device? Device { get; set; }
 
@@ -52,6 +55,10 @@ namespace BrewIoT.Shared.Models
 
     public class DeviceReading
     {
+        public int Id { get; set; }
+
+        public int DeviceId { get; set; }
+
         public double LiquidTemperature { get; set; }
 
         public double AmbientTemperature { get; set; }
@@ -61,10 +68,13 @@ namespace BrewIoT.Shared.Models
         public DateTime Timestamp { get; set; }
     }
 
-// JobStage - effectively each step in the recipe
     public sealed class JobStage
     {
         public int Id { get; set; }
+
+        public int JobId { get; set; }
+
+        public int RecipeStepId { get; set; }
 
         public Job? Job { get; set; }
 

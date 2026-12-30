@@ -7,79 +7,25 @@ namespace BrewIoT.Server.ApiService.Controllers;
 
 [Route("[controller]")]
 [ApiController]
-public class JobController : ControllerBase
+public class JobController(BrewContext context) : ControllerBase
 {
-    private readonly ILogger<JobController> logger;
-    private readonly BrewContext context;
-
-    public JobController(ILogger<JobController> logger, BrewContext context)
-    {
-        this.logger = logger;
-        this.context = context;
-    }
-    
     [HttpGet]
-    public async Task<IActionResult> Get()
-    {
-        try
-        {
-            return Ok(await this.context.Jobs.ToListAsync());
-        }
-        catch (Exception e)
-        {
-            logger.LogError(e.Message);
-            
-            return StatusCode(500);
-        }
-    }
-    
+    public async Task<ActionResult<IEnumerable<Job>>> Get(CancellationToken cancellationToken) =>
+        Ok(await context.Jobs.Select(LegacyProjections.Job).ToListAsync(cancellationToken));
+
     [HttpGet("stage/{deviceId}")]
-    public async Task<IActionResult> GetStage(int deviceId)
-    {
-        try
-        {
-            var currentStage = 
-                await this.context.JobStages
-                    .FirstOrDefaultAsync(stage => stage.Job.DeviceId == deviceId && stage.Status == Data.Models.JobStageStatus.InProgress);
-            
-            return Ok(currentStage);
-        }
-        catch (Exception e)
-        {
-            logger.LogError(e.Message);
-            
-            return StatusCode(500);
-        }
-    }
+    public async Task<ActionResult<JobStage>> GetStage(int deviceId, CancellationToken cancellationToken) =>
+        Ok(await context.JobStages
+            .Where(stage => stage.Job.DeviceId == deviceId && stage.Status == Data.Models.JobStageStatus.InProgress)
+            .Select(LegacyProjections.Stage).FirstOrDefaultAsync(cancellationToken));
 
     [HttpPost]
-    public async Task<IActionResult> Post([FromBody] Job job)
+    public async Task<IActionResult> Post([FromBody] Job job, CancellationToken cancellationToken)
     {
-        try
-        {
-            var existingJob = await this.context.Jobs
-                .FirstOrDefaultAsync(x => x.DeviceId == job.Device.Id);
-            
-            if (existingJob != null)
-            {
-                return BadRequest();
-            }
-            
-            var newJob = new Data.Models.Job
-            {
-                DeviceId = job.Device.Id
-            };
-            
-            context.Jobs.Add(newJob);
-            await context.SaveChangesAsync();
-            
-            return Ok(job);
-        }
-        catch (Exception e)
-        {
-            logger.LogError(e.Message);
-            
-            return StatusCode(500);
-        }
+        if (job.Device is not { Id: > 0 } || job.Recipe is not { Id: > 0 })
+            return BadRequest();
+
+        var recorded = await LegacyJobRecorder.TryRecordAsync(context, job.Device.Id, job.Recipe.Id, cancellationToken);
+        return recorded is null ? BadRequest() : Ok(recorded);
     }
 }

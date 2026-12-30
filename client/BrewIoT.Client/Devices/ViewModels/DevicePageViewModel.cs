@@ -1,3 +1,4 @@
+using Device = BrewIoT.Shared.Models.Device;
 using System.Collections.ObjectModel;
 using BrewIoT.Shared.Models;
 using CommunityToolkit.Mvvm.ComponentModel;

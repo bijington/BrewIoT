@@ -3,7 +3,7 @@
 <ContentPage 
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    xmlns:devices="clr-namespace:BrewIoT.Client.Devices"
+    xmlns:models="clr-namespace:BrewIoT.Shared.Models;assembly=BrewIoT.Shared.Models"
     xmlns:viewModels="clr-namespace:BrewIoT.Client.Devices.ViewModels"
     x:Class="BrewIoT.Client.Devices.Pages.DeviceListPage"
     x:DataType="viewModels:DeviceListPageViewModel"
@@ -22,7 +22,7 @@
         </CollectionView.EmptyView>
         
         <CollectionView.ItemTemplate>
-            <DataTemplate x:DataType="devices:Device">
+            <DataTemplate x:DataType="models:Device">
                 <Grid ColumnDefinitions="*,*">
                     <Label 
                         Text="{Binding Name}"

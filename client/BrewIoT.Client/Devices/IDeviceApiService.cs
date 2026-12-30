@@ -1,3 +1,4 @@
+using Device = BrewIoT.Shared.Models.Device;
 using BrewIoT.Shared.Models;
 using Refit;
 
@@ -10,19 +11,4 @@ public interface IDeviceApiService
     
     [Get("/device/readings/{deviceId}")]
     Task<DeviceReading[]> GetDeviceReadings(int deviceId);
-}
-
-public sealed class Device
-{
-    public int Id { get; set; }
-    
-    public string Name { get; set; } = string.Empty;
-
-    public DeviceType DeviceType { get; set; }
-}
-
-public enum DeviceType
-{
-    Unknown,
-    Meadow
 }

@@ -13,6 +13,8 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet build BrewIoT.Server.slnf
+      - run: dotnet test tests/BrewIoT.Contracts.Tests
+      - run: python3 scripts/check-boundaries.py server/BrewIoT.Server.Web shared/BrewIoT.Shared.Models shared/BrewIoT.Device.Contracts device/BrewIoT.Device.Core
       - run: python3 scripts/smoke-api.py
 
   pi:
@@ -66,3 +68,5 @@ jobs:
             fi
             exit 1
           fi
+      - name: Verify MAUI dependencies
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} scripts/check-boundaries.py client/BrewIoT.Client
