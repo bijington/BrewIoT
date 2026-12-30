@@ -15,7 +15,7 @@ partial class BrewContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230203048_LegacyMapping";
+    public override string LastMigrationId => "20261230204522_ResourceVersions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -284,6 +284,10 @@ partial class BrewContextModelSnapshot : ModelSnapshot
                     .HasMaxLength(32)
                     .HasColumnType("TEXT");
 
+                b.Property<long>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("INTEGER");
+
                 b.HasKey("Id");
 
                 b.HasIndex("RecipeVersionId", "CreatedUtc");
@@ -323,6 +327,10 @@ partial class BrewContextModelSnapshot : ModelSnapshot
                     .HasColumnType("TEXT");
 
                 b.Property<int>("ProtocolVersion")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("Version")
+                    .IsConcurrencyToken()
                     .HasColumnType("INTEGER");
 
                 b.HasKey("Id");

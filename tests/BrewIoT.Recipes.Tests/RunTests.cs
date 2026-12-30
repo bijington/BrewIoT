@@ -91,12 +91,12 @@ public partial class RecipeTests
         await RejectForeignKey(() => db.Set<RunStage>().Where(s => s.Id == stages[0].Id)
             .ExecuteUpdateAsync(set => set.SetProperty(s => s.SourceStepId, draft.Profile!.Steps[0].Id)));
         await store.AcknowledgePolicyAsync(other.Id, 1);
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<BatchUnavailableException>(() =>
             store.QueueStartAsync(other.Id, winner.BatchId, 1, Guid.NewGuid(), Now.AddHours(2)));
         await store.MarkUncertainAsync(winner.Id);
         await Assert.ThrowsAnyAsync<InvalidOperationException>(() => Start(batch.Id, 2));
         await Assert.ThrowsAsync<ControllerUnavailableException>(() => store.ArchiveDeviceAsync(device.Id));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => store.ArchiveBatchAsync(winner.BatchId));
+        await Assert.ThrowsAsync<BatchUnavailableException>(() => store.ArchiveBatchAsync(winner.BatchId));
         Assert.Equal(lease, await db.Set<ActiveDeviceJob>().SingleAsync());
         Assert.Equal(CommandStatus.Uncertain, (await db.Set<OutboxCommand>().SingleAsync()).Status);
 

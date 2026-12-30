@@ -1,0 +1,97 @@
+using BrewIoT.Server.Data.Contexts;
+using BrewIoT.Server.Data.Runs;
+using BrewIoT.Server.Recipes;
+using BrewIoT.Shared.Models.V1;
+using Microsoft.EntityFrameworkCore;
+using static BrewIoT.Server.ApiService.V1.RecipeMapper;
+
+namespace BrewIoT.Server.ApiService.V1;
+
+internal static partial class OperatorApi
+{
+    static void MapResources(RouteGroupBuilder api, RouteGroupBuilder write)
+    {
+        api.MapGet("/devices", async (BrewContext db, int? offset, int? limit, bool? includeArchived, CancellationToken ct) =>
+            (await db.Set<Controller>().Where(d => includeArchived == true || d.ArchivedUtc == null)
+                .OrderBy(d => d.Name).ThenBy(d => d.Id).Page(offset, limit).ToListAsync(ct)).Select(DeviceView));
+        api.MapGet("/devices/{id:guid}", async (Guid id, BrewContext db, CancellationToken ct) =>
+            DeviceView(await db.Set<Controller>().FindAsync([id], ct) ?? throw new KeyNotFoundException()));
+        write.MapPost("/devices", async (DeviceCreate input, RunStore store, CancellationToken ct) =>
+        {
+            var device = new Controller(Guid.NewGuid(), Label(input.Name), Label(input.Platform), "{}",
+                Label(input.FirmwareVersion), input.ProtocolVersion);
+            await store.RegisterAsync(device, ct);
+            return Results.Created($"/api/v1/devices/{device.Id}", DeviceView(device));
+        });
+        write.MapPut("/devices/{id:guid}", async (Guid id, DeviceEdit edit, RunStore store, CancellationToken ct) =>
+            DeviceView(await store.RenameDeviceAsync(id, edit.Version, Label(edit.Name), ct)));
+        write.MapDelete("/devices/{id:guid}", async (Guid id, long version, RunStore store, CancellationToken ct) =>
+        {
+            await store.ArchiveDeviceAsync(id, ct, version);
+            return Results.NoContent();
+        });
+        api.MapGet("/devices/{id:guid}/policy", Policy);
+        write.MapPut("/devices/{id:guid}/policy", async (Guid id, PolicyEdit input, BrewContext db, RunStore store, CancellationToken ct) =>
+        {
+            await store.RequestPolicyAsync(id, input.ConcurrencyToken, Parse<LossMode>(input.LossMode),
+                input.LossTimeoutSeconds, input.ContinueMaxOfflineSeconds, ct);
+            return await Policy(id, db, ct);
+        });
+
+        api.MapGet("/batches", async (BrewContext db, Guid? recipeVersionId, int? offset, int? limit,
+            bool? includeArchived, CancellationToken ct) =>
+            (await db.Set<BrewBatch>().Where(b => (includeArchived == true || b.Status != BatchStatus.Archived) &&
+                (recipeVersionId == null || b.RecipeVersionId == recipeVersionId))
+                .OrderByDescending(b => b.CreatedUtc).ThenBy(b => b.Id).Page(offset, limit).ToListAsync(ct)).Select(BatchView));
+        api.MapGet("/batches/{id:guid}", async (Guid id, BrewContext db, CancellationToken ct) =>
+            BatchView(await db.Set<BrewBatch>().FindAsync([id], ct) ?? throw new KeyNotFoundException()));
+        write.MapPost("/batches", async (BatchCreate input, RunStore store, TimeProvider clock, CancellationToken ct) =>
+        {
+            var batch = new BrewBatch(Guid.NewGuid(), input.RecipeVersionId, Label(input.BatchName), clock.GetUtcNow(),
+                BatchNumber: input.BatchNumber, Notes: input.Notes);
+            await store.CreateBatchAsync(batch, ct);
+            return Results.Created($"/api/v1/batches/{batch.Id}", BatchView(batch));
+        });
+        write.MapPut("/batches/{id:guid}", async (Guid id, BatchEdit input, RunStore store, CancellationToken ct) =>
+            BatchView(await store.EditBatchAsync(id, input.Version, Label(input.BatchName), input.BatchNumber, input.Notes, ct)));
+        write.MapDelete("/batches/{id:guid}", async (Guid id, long version, RunStore store, CancellationToken ct) =>
+        {
+            await store.ArchiveBatchAsync(id, ct, version);
+            return Results.NoContent();
+        });
+        write.MapPost("/jobs", CheckStart);
+    }
+
+    static string Label(string text) => text.Length is > 0 and <= 200 && text == text.Trim()
+        ? text : throw new ArgumentException("Use a trimmed label of 1–200 characters.");
+
+    static DeviceDto DeviceView(Controller d) =>
+        new(d.Id, d.Name, d.Platform, d.FirmwareVersion, d.ProtocolVersion, d.LastSeenUtc, d.ArchivedUtc, d.Version);
+
+    static BatchDto BatchView(BrewBatch b) =>
+        new(b.Id, b.RecipeVersionId, b.BatchName, b.BatchNumber, b.Notes, Code(b.Status), b.CreatedUtc, b.Version);
+
+    static async Task<PolicyDto> Policy(Guid id, BrewContext db, CancellationToken ct)
+    {
+        var policies = db.Set<DevicePolicy>().Where(p => p.DeviceId == id);
+        var latest = await policies.OrderByDescending(p => p.RevisionNumber).FirstOrDefaultAsync(ct)
+            ?? throw new KeyNotFoundException();
+        var acknowledged = await policies.Where(p => p.AcknowledgedUtc != null && p.RevisionNumber <= latest.RevisionNumber)
+            .OrderByDescending(p => p.RevisionNumber).FirstOrDefaultAsync(ct);
+        return new(id, latest.RevisionNumber, Code(latest.LossMode), latest.LossTimeoutSeconds,
+            latest.ContinueMaxOfflineSeconds, acknowledged?.RevisionNumber, acknowledged?.AcknowledgedUtc, latest.ConcurrencyToken);
+    }
+
+    // BIOT-020 will require authenticated fresh controller state before recording start intent.
+    static async Task<IResult> CheckStart(StartRequest input, BrewContext db, CancellationToken ct)
+    {
+        var batch = await db.Set<BrewBatch>().FindAsync([input.BatchId], ct);
+        if (batch == null || batch.Status is BatchStatus.Archived or BatchStatus.Completed ||
+            !await db.Set<RecipeVersion>().AnyAsync(v => v.Id == batch.RecipeVersionId &&
+                v.Status == RevisionStatus.Published && v.Profile != null && v.Profile.Steps.Any(), ct))
+            throw new ArgumentException("Select an open batch with a published fermentation profile.");
+        if (!await db.Set<Controller>().AnyAsync(d => d.Id == input.DeviceId && d.ArchivedUtc == null, ct))
+            throw new ArgumentException("Select a registered device.");
+        return Conflict("Start blocked until fresh authenticated device state and installed policy are verified.");
+    }
+}

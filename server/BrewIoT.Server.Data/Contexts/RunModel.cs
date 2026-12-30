@@ -9,6 +9,7 @@ public partial class BrewContext
     static void ConfigureRuns(ModelBuilder model)
     {
         var device = model.Entity<Controller>();
+        device.Property(d => d.Version).IsConcurrencyToken();
         device.HasIndex(d => d.ArchivedUtc);
         var policy = model.Entity<DevicePolicy>();
         policy.HasOne<Controller>().WithMany().HasForeignKey(p => p.DeviceId);
@@ -18,6 +19,7 @@ public partial class BrewContext
             "\"RevisionNumber\" > 0 AND \"LossTimeoutSeconds\" > 0 AND (\"ContinueMaxOfflineSeconds\" IS NULL OR (\"LossMode\" = 'Continue' AND \"ContinueMaxOfflineSeconds\" > 0))"));
 
         var batch = model.Entity<BrewBatch>();
+        batch.Property(b => b.Version).IsConcurrencyToken();
         batch.HasOne<RecipeVersion>().WithMany().HasForeignKey(b => b.RecipeVersionId);
         batch.HasIndex(b => new { b.RecipeVersionId, b.CreatedUtc });
         var measurement = model.Entity<BatchMeasurement>();

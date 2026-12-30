@@ -9,7 +9,7 @@ public enum StageStatus { Pending, ReachingTarget, Holding, Paused, Completed, C
 public enum CommandStatus { Pending, Sent, Uncertain, Accepted, Rejected, Expired, Closed }
 
 public sealed record Controller(Guid Id, string Name, string Platform, string CapabilitiesJson,
-    string FirmwareVersion, int ProtocolVersion, DateTimeOffset? LastSeenUtc = null, DateTimeOffset? ArchivedUtc = null);
+    string FirmwareVersion, int ProtocolVersion, DateTimeOffset? LastSeenUtc = null, DateTimeOffset? ArchivedUtc = null, long Version = 0);
 
 public sealed record DevicePolicy(Guid Id, Guid DeviceId, int RevisionNumber, LossMode LossMode,
     long LossTimeoutSeconds, long? ContinueMaxOfflineSeconds, DateTimeOffset CreatedUtc,
@@ -18,7 +18,7 @@ public sealed record DevicePolicy(Guid Id, Guid DeviceId, int RevisionNumber, Lo
 public sealed record BrewBatch(Guid Id, Guid RecipeVersionId, string BatchName, DateTimeOffset CreatedUtc,
     BatchStatus Status = BatchStatus.Planned, string? BatchNumber = null, DateTimeOffset? BrewedUtc = null,
     long? ActualVolumeMl = null, decimal? ActualOriginalGravity = null, decimal? ActualFinalGravity = null,
-    DateTimeOffset? PackagedUtc = null, string? Notes = null);
+    DateTimeOffset? PackagedUtc = null, string? Notes = null, long Version = 0);
 
 public sealed record BatchMeasurement(Guid Id, Guid BatchId, DateTimeOffset RecordedUtc,
     MeasurementType Type, decimal Value, string Unit, string? Notes = null);

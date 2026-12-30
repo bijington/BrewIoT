@@ -8,6 +8,7 @@ using Wire = BrewIoT.Device.Contracts.V1;
 namespace BrewIoT.Server.Data.Runs;
 
 public sealed class ControllerUnavailableException() : InvalidOperationException("Controller unavailable or leased.");
+public sealed class BatchUnavailableException() : InvalidOperationException("Batch unavailable or leased.");
 
 public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvider clock)
 {
@@ -43,7 +44,7 @@ public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvide
         var found = await db.Set<BrewBatch>().Where(b => b.Id == id && b.Status != BatchStatus.Archived)
             .ExecuteUpdateAsync(set => set.SetProperty(b => b.Status, b => b.Status), ct);
         if (found != 1 || await db.Set<ActiveDeviceJob>().AnyAsync(l => l.BatchId == id, ct))
-            throw new InvalidOperationException("Batch unavailable or leased.");
+            throw new BatchUnavailableException();
         return await db.Set<BrewBatch>().SingleAsync(b => b.Id == id, ct);
     }
 
@@ -86,29 +87,60 @@ public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvide
         await using var db = await factory.CreateDbContextAsync(ct);
         if (batch.Status != BatchStatus.Planned || batch.ActualVolumeMl <= 0 ||
             batch.ActualOriginalGravity <= 0 || batch.ActualFinalGravity <= 0 ||
-            !await db.Set<RecipeVersion>().AnyAsync(v => v.Id == batch.RecipeVersionId && v.Status == RevisionStatus.Published, ct))
+            !await db.Set<RecipeVersion>().AnyAsync(v => v.Id == batch.RecipeVersionId && v.Status == RevisionStatus.Published
+                && db.Set<BeerRecipe>().Any(r => r.Id == v.RecipeId && r.ArchivedUtc == null), ct))
             throw new ArgumentException("Expected a planned batch of a published revision.");
         db.Add(batch);
         await db.SaveRunAsync(ct);
     }
 
-    public async Task ArchiveDeviceAsync(Guid deviceId, CancellationToken ct = default)
+    public async Task<Controller> RenameDeviceAsync(Guid id, long version, string name, CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await LockIdleDevice(db, id, ct);
+        var device = await db.Set<Controller>().SingleAsync(d => d.Id == id, ct);
+        if (device.Version != version) throw new DbUpdateConcurrencyException();
+        var updated = device with { Name = name, Version = version + 1 };
+        db.Entry(device).CurrentValues.SetValues(updated);
+        await db.SaveRunAsync(ct);
+        await tx.CommitAsync(ct);
+        return updated;
+    }
+
+    public async Task<BrewBatch> EditBatchAsync(Guid id, long version, string name, string? number, string? notes, CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var batch = await LockBatch(db, id, ct);
+        if (batch.Version != version) throw new DbUpdateConcurrencyException();
+        var updated = batch with { BatchName = name, BatchNumber = number, Notes = notes, Version = version + 1 };
+        db.Entry(batch).CurrentValues.SetValues(updated);
+        await db.SaveRunAsync(ct);
+        await tx.CommitAsync(ct);
+        return updated;
+    }
+
+    public async Task ArchiveDeviceAsync(Guid deviceId, CancellationToken ct = default, long? version = null)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await LockIdleDevice(db, deviceId, ct);
         var now = clock.GetUtcNow();
-        await db.Set<Controller>().Where(d => d.Id == deviceId)
-            .ExecuteUpdateAsync(set => set.SetProperty(d => d.ArchivedUtc, now), ct);
+        var device = await db.Set<Controller>().SingleAsync(d => d.Id == deviceId, ct);
+        if (version.HasValue && device.Version != version) throw new DbUpdateConcurrencyException();
+        db.Entry(device).CurrentValues.SetValues(device with { ArchivedUtc = now, Version = device.Version + 1 });
+        await db.SaveRunAsync(ct);
         await tx.CommitAsync(ct);
     }
 
-    public async Task ArchiveBatchAsync(Guid batchId, CancellationToken ct = default)
+    public async Task ArchiveBatchAsync(Guid batchId, CancellationToken ct = default, long? version = null)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var batch = await LockBatch(db, batchId, ct);
-        db.Entry(batch).Property(b => b.Status).CurrentValue = BatchStatus.Archived;
+        if (version.HasValue && batch.Version != version) throw new DbUpdateConcurrencyException();
+        db.Entry(batch).CurrentValues.SetValues(batch with { Status = BatchStatus.Archived, Version = batch.Version + 1 });
         await db.SaveRunAsync(ct);
         await tx.CommitAsync(ct);
     }

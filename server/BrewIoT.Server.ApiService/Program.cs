@@ -1,3 +1,5 @@
+using BrewIoT.Server.ApiService.V1;
+using Microsoft.AspNetCore.Authentication;
 using BrewIoT.Server.Data.Contexts;
 using Microsoft.EntityFrameworkCore;
 using BrewIoT.Server.Data.Legacy;
@@ -21,6 +23,17 @@ builder.Services.AddScoped<RecipeStore>();
 builder.Services.AddScoped<RunStore>();
 
 builder.Services.AddControllers();
+builder.Services.AddAuthentication("Bearer").AddScheme<AuthenticationSchemeOptions, OperatorAuthentication>("Bearer", null);
+builder.Services.AddAuthorization();
+builder.Services.ConfigureHttpJsonOptions(options =>
+{
+    var json = options.SerializerOptions;
+    json.RespectNullableAnnotations = true;
+    json.RespectRequiredConstructorParameters = true;
+    json.AllowDuplicateProperties = false;
+    json.UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow;
+    json.NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.Strict;
+});
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
 
@@ -50,7 +63,9 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+app.UseAuthentication();
 app.UseAuthorization();
+app.MapOperatorApi();
 
 app.MapControllers();
 

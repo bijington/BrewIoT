@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BrewIoT.Server.Data.Recipes;
 
-public sealed class RecipeStore(IDbContextFactory<BrewContext> factory, TimeProvider clock)
+public sealed partial class RecipeStore(IDbContextFactory<BrewContext> factory, TimeProvider clock)
 {
     static IQueryable<RecipeVersion> Versions(BrewContext db) =>
         db.Set<RecipeVersion>().AsSplitQuery()
@@ -22,7 +22,7 @@ public sealed class RecipeStore(IDbContextFactory<BrewContext> factory, TimeProv
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
-        var version = await Versions(db).SingleAsync(v => v.Id == id, ct);
+        var version = await Versions(db).SingleOrDefaultAsync(v => v.Id == id, ct) ?? throw new KeyNotFoundException();
         await transaction.CommitAsync(ct);
         return version;
     }
@@ -52,15 +52,20 @@ public sealed class RecipeStore(IDbContextFactory<BrewContext> factory, TimeProv
     }
 
     public Task<Guid> PublishAsync(Guid id, Guid token, CancellationToken ct = default) =>
-        ChangeDraftAsync(id, token, true, null, ct);
+        ChangeDraftAsync(id, token, true, null, null, ct);
 
     public Task<Guid> EditProfileAsync(Guid id, Guid token, FermentationProfile? profile, CancellationToken ct = default) =>
-        ChangeDraftAsync(id, token, false, profile, ct);
+        ChangeDraftAsync(id, token, false, profile, null, ct);
 
-    async Task<Guid> ChangeDraftAsync(Guid id, Guid token, bool publish, FermentationProfile? profile, CancellationToken ct)
+    public Task<Guid> EditMetadataAsync(Guid id, Guid token, string name, string? description, string? notes, CancellationToken ct) =>
+        ChangeDraftAsync(id, token, false, null, draft => draft with { Name = name, Description = description, Notes = notes }, ct);
+
+    async Task<Guid> ChangeDraftAsync(Guid id, Guid token, bool publish, FermentationProfile? profile,
+        Func<RecipeVersion, RecipeVersion>? edit, CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var root = await LockRoot(db, id, ct);
         var next = Guid.NewGuid();
         var changed = await db.Set<RecipeVersion>()
             .Where(v => v.Id == id && v.Status == RevisionStatus.Draft && v.ConcurrencyToken == token)
@@ -68,7 +73,7 @@ public sealed class RecipeStore(IDbContextFactory<BrewContext> factory, TimeProv
         if (changed != 1)
             throw new DbUpdateConcurrencyException("Draft missing, published or changed.");
 
-        if (!publish)
+        if (!publish && edit == null)
         {
             // Park old positions outside both ranges so swaps never violate the unique index.
             var steps = db.Set<FermentationStep>().Where(s => EF.Property<Guid>(s, "RecipeVersionId") == id);
@@ -77,7 +82,14 @@ public sealed class RecipeStore(IDbContextFactory<BrewContext> factory, TimeProv
         }
 
         var draft = await Versions(db).SingleAsync(v => v.Id == id, ct);
-        if (publish)
+        if (edit != null)
+        {
+            var updated = edit(draft);
+            RecipeRules.Validate(updated);
+            db.Entry(draft).CurrentValues.SetValues(updated);
+            db.Entry(root).CurrentValues.SetValues(root with { Name = updated.Name, Description = updated.Description });
+        }
+        else if (publish)
         {
             var published = draft with { Status = RevisionStatus.Published, PublishedUtc = clock.GetUtcNow() };
             RecipeRules.Validate(published);

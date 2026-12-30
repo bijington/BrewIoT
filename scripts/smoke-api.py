@@ -2,10 +2,13 @@
 import json
 import os
 from pathlib import Path
+import secrets
 import sqlite3
 import subprocess
 import tempfile
 import urllib.request
+
+import operator_smoke
 
 root = Path(__file__).resolve().parents[1]
 api = root / "server/BrewIoT.Server.ApiService/bin/Debug/net11.0/BrewIoT.Server.ApiService.dll"
@@ -15,6 +18,8 @@ with tempfile.TemporaryDirectory() as directory:
     database = Path(directory) / "smoke.db"
     env = dict(os.environ, ConnectionStrings__BrewDb=postgres or f"Data Source={database}",
                ASPNETCORE_URLS="http://127.0.0.1:0", DOTNET_ENVIRONMENT="Production")
+    env["Authentication__OperatorToken"] = secrets.token_hex(32)
+    env["Authentication__ReaderToken"] = secrets.token_hex(32)
     if postgres:
         env["Database__Provider"] = "Postgres"
     else:
@@ -48,6 +53,7 @@ with tempfile.TemporaryDirectory() as directory:
                 with urllib.request.urlopen(req, timeout=5) as response:
                     return json.load(response)
 
+            operator_smoke.verify(addresses[0], env["Authentication__OperatorToken"], env["Authentication__ReaderToken"])
             for route in ("device", "recipe", "job"):
                 if request(route) != []:
                     raise RuntimeError(f"Unexpected /{route} response")

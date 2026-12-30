@@ -42,7 +42,7 @@ jobs:
             docker exec -i "$PG_CONTAINER" pg_restore --exit-on-error -U brewtest -d restored
           counts=$(docker exec "$PG_CONTAINER" psql -U brewtest -d restored -At -v ON_ERROR_STOP=1 \
             -c 'SELECT count(*) FROM "LegacyMapping"; SELECT count(*) FROM "RecipeVersions"; SELECT count(*) FROM "OutboxCommand";')
-          test "$counts" = "$(printf '2\n1\n0')"
+          test "$counts" = "$(printf '2\n5\n0')"
 
   pi:
     runs-on: ubuntu-latest

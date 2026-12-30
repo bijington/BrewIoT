@@ -23,6 +23,7 @@ public static class MauiProgram
 		
 		const string apiUrl = "https://localhost:7207";
 
+		builder.Services.AddHttpClient<BrewIoT.Shared.Models.V1.OperatorClient>(http => http.BaseAddress = new Uri(apiUrl));
 		builder.Services.AddDevices(apiUrl);
 		builder.Services.AddRecipes(apiUrl);
 

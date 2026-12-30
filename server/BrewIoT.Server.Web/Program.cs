@@ -8,6 +8,9 @@ builder.AddServiceDefaults();
 // Add services to the container.
 builder.Services.AddRazorPages();
 
+builder.Services.AddHttpClient<BrewIoT.Shared.Models.V1.OperatorClient>(client =>
+    client.BaseAddress = new("https+http://apiservice"));
+
 builder.Services.AddHttpClient<DeviceApiClient>(client =>
     {
         // This URL uses "https+http://" to indicate HTTPS is preferred over HTTP.
