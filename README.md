@@ -4,6 +4,19 @@
 
 This repository covers an attempt to build a fully working home brew operation. It mainly focuses on the temperature control aspect but will likely expand to cover more of the process.
 
+## Try the local recipe workspace
+
+From the checkout root with the pinned .NET SDK and Python 3, run
+
+```sh
+dotnet build BrewIoT.Server.slnf
+python3 scripts/preview.py
+```
+
+Open the printed loopback URL. Select a sample recipe, edit a draft's hold times and temperatures, then publish or start a new revision. New recipes begin with one editable stage. The chart shows planned holds only. No controllers, broker or real brewing data are involved.
+
+The script starts a development-only Razor page and a separate API with temporary SQLite data and an ephemeral operator token. It is a single-user demo for a trusted workstation. Anyone with access to the local page can edit the sample recipes. Stop with Ctrl+C to discard the workspace. Use `python3 scripts/preview.py --test` for the form and API smoke suite. Full operator authentication, history and native workflow parity remain M5 work.
+
 ## Structure
 
 The codebase is broken down into the following sections

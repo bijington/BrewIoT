@@ -31,6 +31,7 @@ jobs:
           BREWIOT_TEST_POSTGRES: Host=localhost;Username=brewtest;Password=ci-only;Database=brewtest
       - run: python3 scripts/check-boundaries.py server/BrewIoT.Server.Recipes server/BrewIoT.Server.Web shared/BrewIoT.Shared.Models shared/BrewIoT.Device.Contracts device/BrewIoT.Device.Core
       - run: python3 scripts/smoke-api.py
+      - run: python3 scripts/preview.py --test
       - name: Smoke test PostgreSQL and restore a backup into a separate database
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}

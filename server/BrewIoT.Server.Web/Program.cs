@@ -8,8 +8,17 @@ builder.AddServiceDefaults();
 // Add services to the container.
 builder.Services.AddRazorPages();
 
+var preview = builder.Environment.IsDevelopment() && builder.Configuration["Preview:Enabled"] == "true";
 builder.Services.AddHttpClient<BrewIoT.Shared.Models.V1.OperatorClient>(client =>
-    client.BaseAddress = new("https+http://apiservice"));
+{
+    client.BaseAddress = new("https+http://apiservice");
+    if (!preview) return;
+    var address = new Uri(builder.Configuration["Preview:Api"]!);
+    if (address.Host != "127.0.0.1" || address.Scheme != "http")
+        throw new InvalidOperationException("Preview requires a local sample API.");
+    client.BaseAddress = address;
+    client.DefaultRequestHeaders.Authorization = new("Bearer", builder.Configuration["Preview:Token"]);
+});
 
 builder.Services.AddHttpClient<DeviceApiClient>(client =>
     {
@@ -33,6 +42,24 @@ app.UseHttpsRedirection();
 app.UseRouting();
 
 app.UseAuthorization();
+
+// Only the disposable local development host enables this page.
+app.Use(async (context, next) =>
+{
+    if (context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.RazorPages.PageActionDescriptor>()
+        ?.ViewEnginePath == "/Workspace")
+    {
+        if (!preview || context.Request.Host.Host != "127.0.0.1" ||
+            context.Connection.RemoteIpAddress is not { } ip || !System.Net.IPAddress.IsLoopback(ip))
+        {
+            context.Response.StatusCode = 404;
+            return;
+        }
+        context.Response.Headers.CacheControl = "no-store";
+        context.Response.Headers.ContentSecurityPolicy = "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+    }
+    await next();
+});
 
 app.MapStaticAssets();
 app.MapRazorPages()

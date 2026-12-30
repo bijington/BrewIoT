@@ -1,0 +1,169 @@
+@page
+@model WorkspaceModel
+@using static BrewIoT.Server.Web.Pages.WorkspaceModel
+@{
+    Layout = null;
+    var version = Model.Selected;
+    var beer = version.Content;
+    var draft = version.Status == "draft";
+    var stages = beer.Profile?.Steps ?? [];
+    var total = stages.Sum(s => s.DurationSeconds);
+    var low = Math.Min(0, Math.Floor(stages.Min(s => s.TargetC) / 5) * 5);
+    var interval = Math.Max(1, Math.Ceiling((stages.Max(s => s.TargetC) - low + 1) / 4));
+    string Y(decimal t) => Num(156 - (t - low) * 34 / interval);
+    string X(long elapsed) => Num(48 + 656m * elapsed / total);
+    var path = $"M48 {Y(stages[0].TargetC)}";
+    long time = 0;
+    foreach (var step in stages)
+    {
+        time += step.DurationSeconds;
+        path += $" V{Y(step.TargetC)} H{X(time)}";
+    }
+    string Drink(string name) => name.Contains("Stout") ? "stout" : name.Contains("Lager") ? "lager" :
+        name.Contains("IPA") ? "ipa" : name.Contains("Wheat") ? "wheat" : "amber";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>@beer.Name · BrewIoT</title>
+<link rel="stylesheet" href="~/css/workspace.css" asp-append-version="true" />
+<script src="~/js/workspace.js" asp-append-version="true" defer></script>
+</head>
+<body>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="hop" viewBox="0 0 36 42">
+        <path d="M18 1v6M18 6Q4 6 3 20Q14 19 18 6Q22 19 33 20Q32 6 18 6ZM7 20L5 30Q14 29 18 19Q22 29 31 30L29 20M12 28Q12 35 18 40Q24 35 24 28"/>
+    </symbol>
+    <symbol id="beer" viewBox="0 0 40 48">
+        <path fill="currentColor" d="M7 10H33L29 41Q20 44 11 41Z"/>
+        <path fill="#612808" opacity=".23" d="M27 10H33L29 41L23 42Z"/>
+        <path fill="#fff" opacity=".42" d="M10 12H14L16 38H13Z"/>
+        <path fill="#fffbeb" stroke="#684622" stroke-width="1.5" d="M7 14Q2 10 8 6Q11 1 17 5Q23 0 27 6Q36 4 34 13Q30 16 26 14V21Q24 25 22 21V14Q18 12 16 15Q10 17 7 14Z"/>
+        <path fill="none" stroke="#684622" stroke-width="1.6" d="M7 14L11 41Q20 45 29 41L33 14"/>
+        <g fill="#fff6cc"><circle cx="20" cy="30" r="1.3"/><circle cx="18" cy="21" r="1"/><circle cx="24" cy="35" r=".9"/></g>
+    </symbol>
+</svg>
+<header><div class="wrap">
+    <div class="brand"><svg><use href="#hop"/></svg>BrewIoT</div>
+    <span class="local"><i></i> Local preview</span>
+</div></header>
+<main class="wrap">
+    <div class="title"><h1>Recipe library</h1><button data-open="create"><b>+</b> New recipe</button></div>
+    @if (Model.Message != null) { <p class="notice" role="status">@Model.Message</p> }
+    <div class="workspace">
+        <aside>
+            <label class="search"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg>
+                <input id="search" type="search" aria-label="Search recipes" placeholder="Search recipes" />
+            </label>
+            <div class="tabs" role="group" aria-label="Recipe status">
+                <button aria-pressed="true" data-filter="">All @Model.Library.Length</button>
+                <button aria-pressed="false" data-filter="draft">Drafts</button>
+                <button aria-pressed="false" data-filter="published">Published</button>
+            </div>
+            <nav aria-label="Recipes">
+            @foreach (var item in Model.Library)
+            {
+                <a asp-page="/Workspace" asp-route-id="@item.Id" class="entry" data-status="@item.Status"
+                   aria-current="@(item.Id == version.Id ? "page" : "false")">
+                    <span class="glass @Drink(item.Name)"><svg><use href="#beer"/></svg></span>
+                    <span><strong>@item.Name</strong><small>v@(item.RevisionNumber) · @(item.Status == "draft" ? "Draft" : "Published")</small></span>
+                    <span class="arrow">›</span>
+                </a>
+            }
+            </nav>
+            <p hidden id="empty">No matching recipes.</p>
+        </aside>
+        <article>
+            <div class="summary">
+                <div class="row">
+                    <div class="identity"><span class="badge @version.Status">@version.Status</span> Version @version.RevisionNumber</div>
+                    <button class="outline" data-open="confirm">@(draft ? "Publish" : "New draft")</button>
+                </div>
+                <h2>@beer.Name</h2>
+                @if (beer.StyleName != null) { <p class="style">@beer.StyleName</p> }
+                <div class="metrics">
+                    <div>Batch size<strong>@(beer.BatchVolumeMl is long ml ? Num(ml/1000m) + " L" : "—")</strong></div>
+                    <div>Target ABV<strong>@(beer.TargetAbvPercent is decimal abv ? Num(abv) + "%" : "—")</strong></div>
+                    <div>Bitterness<strong>@(beer.TargetIbu is decimal ibu ? Num(ibu) + " IBU" : "—")</strong></div>
+                    <div>Original gravity<strong>@(beer.TargetOriginalGravity?.ToString("0.000##", System.Globalization.CultureInfo.InvariantCulture) ?? "—")</strong></div>
+                    <div>Final gravity<strong>@(beer.TargetFinalGravity?.ToString("0.000##", System.Globalization.CultureInfo.InvariantCulture) ?? "—")</strong></div>
+                </div>
+            </div>
+            <section>
+                <div class="row"><h3>Fermentation profile</h3>
+                    @if (draft) { <button class="text" data-open="edit"><svg viewBox="0 0 24 24"><path d="M4 16L16 4Q20 2 21 8L9 20L3 21ZM14 6L19 11"/></svg>Edit profile</button> }
+                </div>
+                <p class="muted">@stages.Count @(stages.Count == 1 ? "stage" : "stages") · @Duration(total) planned hold time</p>
+                <svg class="chart" viewBox="0 0 730 198" role="img" aria-label="Planned temperature targets by elapsed hold time">
+                    <defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0" stop-color="#48ae82" stop-opacity=".28"/><stop offset="1" stop-color="#48ae82" stop-opacity=".025"/>
+                    </linearGradient></defs>
+                    @for (var i = 0; i <= 4; i++)
+                    {
+                        var y = 156 - 34*i;
+                        <g><path d="M48 @y H704" stroke="#dce4dd" stroke-dasharray="4 4"/>
+                            <text x="38" y="@(y+4)" text-anchor="end">@Num(low + i*interval)°C</text></g>
+                    }
+                    <path d="@path V156 H48 Z" fill="url(#fill)"/>
+                    <path d="@path" fill="none" stroke="#18785e" stroke-width="3.2" stroke-linejoin="round"/>
+                    @{ time = 0; }
+                    @foreach (var step in stages)
+                    {
+                        var x = X(time);
+                        time += step.DurationSeconds;
+                        <g><path d="M@x @Y(step.TargetC) V156" stroke="#619783" stroke-dasharray="3 4"/>
+                            <circle cx="@x" cy="@Y(step.TargetC)" r="5" fill="#fcfffd" stroke="#18785e" stroke-width="3"/>
+                            <text x="@x" y="181" text-anchor="middle">@(time == step.DurationSeconds ? "Start" : Duration(time-step.DurationSeconds))</text></g>
+                    }
+                    <circle cx="704" cy="@Y(stages[^1].TargetC)" r="4" fill="#18785e"/>
+                    <text x="704" y="181" text-anchor="middle">@Duration(total)</text>
+                </svg>
+                <div class="stages">
+                @foreach (var step in stages)
+                {
+                    <div class="stage"><div><span>@step.Order.ToString("00")</span>@step.Name</div>
+                        <strong>@Num(step.TargetC)°C</strong> <small>for @Duration(step.DurationSeconds)</small></div>
+                }
+                </div>
+            </section>
+        </article>
+    </div>
+    <footer>Sample workspace · Changes stay in this preview. No devices connected.</footer>
+</main>
+@foreach (var mode in new[] { "create", "edit", "confirm" })
+{
+    <dialog id="@mode" aria-labelledby="@(mode)-title">
+        <form method="post" asp-page="/Workspace">
+            <input type="hidden" name="id" value="@version.Id"/>
+            <input type="hidden" name="token" value="@version.ConcurrencyToken"/>
+            @if (mode == "create")
+            {
+                <h3 id="create-title">New recipe</h3>
+                <label>Recipe name<input name="name" required maxlength="200" placeholder="e.g. Harvest Pale Ale"/></label>
+                <p>Start with a seven-day fermentation at 18°C. You can edit the profile before publishing.</p>
+            }
+            else if (mode == "edit")
+            {
+                <h3 id="edit-title">Edit profile</h3>
+                @foreach (var step in stages)
+                {
+                    <fieldset><legend>@step.Name</legend>
+                        <label>Target (°C)<input type="number" name="temperatures" step="0.001" value="@Num(step.TargetC)" required/></label>
+                        <label>Hold (hours)<input type="number" name="hours" min="1" step="1" value="@(step.DurationSeconds / 3600)" required/></label>
+                    </fieldset>
+                }
+            }
+            else
+            {
+                <h3 id="confirm-title">@(draft ? "Publish this version?" : "Start a new draft?")</h3>
+                <p>@(draft ? "This version will be locked. You can create a new draft for future edits." : "The published recipe will stay unchanged. A new version will open for editing.")</p>
+            }
+            <div class="actions"><button type="button" class="outline" data-close>Cancel</button>
+                <button name="action" value="@(mode == "edit" ? "save" : mode == "create" ? "create" : draft ? "publish" : "draft")">@(mode == "edit" ? "Save changes" : mode == "confirm" && draft ? "Publish" : "Create draft")</button></div>
+        </form>
+    </dialog>
+}
+</body>
+</html>
