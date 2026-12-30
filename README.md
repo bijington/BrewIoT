@@ -59,7 +59,7 @@ Use Xcode 27.2 for the tested Apple workload. The minimum iOS version is 15 and 
 
 ## Upgrade evidence and limits
 
-At base bd80ccf, the server rebuild, SQLite smoke test, Pi linux-arm64 cross-build, Device.Api, iOS simulator and Mac Catalyst Debug builds passed on macOS ARM64. Server nullable warnings and MAUI deprecation warnings remain. Android restore passed, but local builds stalled in _ResolveXamarinAndroidTools after detecting JDK 21 and were stopped. [GitHub Actions](https://github.com/bijington/BrewIoT/actions/runs/52756578805) verified the Linux server build and SQLite smoke test, Linux ARM64 Pi cross-build, Android and Windows builds. The Apple jobs use the dedicated xcode-27 image with Xcode 27.2. No native launch, hardware or deployment was verified. The solution has no .NET test projects.
+At base bd80ccf, the server rebuild, SQLite smoke test, Pi linux-arm64 cross-build, Device.Api, iOS simulator and Mac Catalyst Debug builds passed on macOS ARM64. Server nullable warnings and MAUI deprecation warnings remain. Android restore passed, but local builds stalled in _ResolveXamarinAndroidTools after detecting JDK 21 and were stopped. [GitHub Actions](https://github.com/bijington/BrewIoT/actions/runs/52775703529) at `900e69d` verified the Linux server build and SQLite smoke test, Linux ARM64 Pi cross-build and MAUI builds for Android, iOS, Mac Catalyst and Windows. The Apple jobs use the dedicated xcode-27 image with Xcode 27.2. No native launch, hardware or deployment was verified. The solution has no .NET test projects.
 
 ```sh
 dotnet list BrewIoT.sln package --outdated --no-restore --source https://api.nuget.org/v3/index.json
