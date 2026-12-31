@@ -31,10 +31,13 @@ internal static class ProfileDemo
                 Console.WriteLine($"{clock.MonotonicElapsed}  {status.StageNumber}. {status.Stage!.Name}  " +
                     $"{status.Phase}  liquid {plant.LiquidC:F2} °C  target {status.Stage.TargetC} °C");
                 last = (status.StageNumber, status.Phase);
-                if (!await runner.FlushAsync()) return 1;
             }
-            if (status.Phase == JobPhase.Completed && plant.Demand.SignedFraction == 0) return 0;
+            if (status.Phase == JobPhase.Completed && plant.Demand.SignedFraction == 0)
+                return await runner.FlushAsync() ? 0 : 1;
             if (status.Phase == JobPhase.Faulted) return 1;
+            // Pace virtual time so a fast simulation cannot outrun the checkpoint worker.
+            // Only the demo waits. The control loop itself never waits for storage.
+            if (tick % 6 == 0 && !await runner.FlushAsync()) return 1;
             clock.Advance(TimeSpan.FromSeconds(10));
             runner.Tick();
         }

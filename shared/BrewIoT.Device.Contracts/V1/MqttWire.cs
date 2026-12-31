@@ -7,6 +7,10 @@ public sealed record Publication(string Topic, int Qos, bool Retain, byte[] Payl
 
 public static class MqttWire
 {
+    public static bool ValidPolicy(string mode, long timeout, long? maximum) =>
+        timeout is >= 15 and <= 86400 && mode is "continue" or "pause" &&
+        (maximum == null || mode == "continue" && maximum >= timeout && maximum <= 2592000);
+
     public const int ReportLimit = 4096;
     private static CommandJson Json => CommandJson.Default;
 
@@ -106,8 +110,7 @@ public static class MqttWire
                 c.JobId is Guid job && job != Guid.Empty => Channel.Command,
             ControlCommand c when c.Type is "resetFault" or "requestState" && c.JobId == null => Channel.Command,
             ConfigurePolicyCommand p when p.Type == "configurePolicy" && p.RevisionNumber > 0 &&
-                p.LossTimeoutSeconds > 0 && p.LossMode is "continue" or "pause" &&
-                (p.ContinueMaxOfflineSeconds == null || p.LossMode == "continue" && p.ContinueMaxOfflineSeconds > 0)
+                ValidPolicy(p.LossMode, p.LossTimeoutSeconds, p.ContinueMaxOfflineSeconds)
                 => Channel.Command,
             Availability a when a.BootId != Guid.Empty && a.SessionId != Guid.Empty => Channel.Availability,
             Capabilities c when Code(c.Platform) && Code(c.FirmwareVersion) && c.ProtocolVersion == 1 &&

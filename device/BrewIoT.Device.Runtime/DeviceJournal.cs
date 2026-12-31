@@ -64,7 +64,8 @@ public sealed partial class ProfileRunner
             _ => phase.ToString().ToLowerInvariant()
         };
         events.Enqueue(new(1, device, BootId, Guid.NewGuid(), ++eventSequence, controller.Clock.UtcNow,
-            profile.Command.JobId, Current.StageId, code, failure == JobFailure.None ? null : failure.ToString()));
+            profile.Command.JobId, Current.StageId, code, phase == JobPhase.Paused && connectivityLost
+                ? "ConnectivityLost" : failure == JobFailure.None ? null : failure.ToString()));
     }
 
     public DeviceEvent[] RecentEvents()
@@ -123,16 +124,18 @@ public sealed partial class ProfileRunner
             var job = command is StartJobCommand s ? s.JobId : (command as ControlCommand)?.JobId;
             var accepted = command.Type switch
             {
-                "startJob" => active == null && phase != JobPhase.Faulted && controller.Fault == 0 &&
+                "configurePolicy" => Networked && Fresh && phase != JobPhase.Faulted && controller.Fault == 0 &&
+                    command is ConfigurePolicyCommand policy && policy.RevisionNumber > PolicyRevision,
+                "startJob" => Ready && active == null && phase != JobPhase.Faulted && controller.Fault == 0 &&
                     job != profile?.Command.JobId && command.CommandId != profile?.Command.CommandId,
                 "pauseJob" => Active,
                 "cancelJob" => active != null,
-                "resumeJob" => phase is JobPhase.Paused or JobPhase.RecoveryRequired,
+                "resumeJob" => Ready && phase is (JobPhase.Paused or JobPhase.RecoveryRequired),
                 _ => false
             };
             if (accepted && command is StartJobCommand candidate)
             {
-                try { _ = new Profile(bytes, device, policyRevision, controller.Limits); }
+                try { _ = new Profile(bytes, device, PolicyRevision, controller.Limits); }
                 catch (InvalidDataException) { accepted = false; }
             }
             receipt = new(fingerprint, command.ExpiresAtUtc, new(1, command.CommandId, device, BootId, job,
@@ -147,6 +150,7 @@ public sealed partial class ProfileRunner
                 {
                     switch (command.Type)
                     {
+                        case "configurePolicy": staged = (ConfigurePolicyCommand)command; break;
                         case "pauseJob": Pause(); break;
                         case "resumeJob": Resume(); break;
                         case "cancelJob": Cancel(); break;
@@ -177,7 +181,7 @@ public sealed partial class ProfileRunner
                 _ => phase.ToString().ToLowerInvariant()
             };
             return new(1, device, BootId, Guid.NewGuid(), ++stateSequence, controller.Clock.UtcNow, status,
-                policyRevision, profile?.Command.JobId, profile == null ? null : Current.StageId,
+                installed?.RevisionNumber ?? simulationRevision, profile?.Command.JobId, profile == null ? null : Current.StageId,
                 (long)(timer?.Held.TotalSeconds ?? 0), (long)controller.Fault);
         }
     }

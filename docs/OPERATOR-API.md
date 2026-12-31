@@ -31,6 +31,8 @@ Both roles can read. Writes require Operator. Lists take offset (default 0), lim
 | GET, PUT /devices/{id}/policy | Latest request and last acknowledged revision, or request a new revision. Applied state requires a fresh controller report. |
 | POST /jobs | Reject invalid requests and block starts pending verified device state in BIOT-020. Never queues commands. |
 
+See [policy delivery and timeout limits](DEVICE-MQTT.md#offline-behaviour--biot-019) for interpreting pending, acknowledged and installed revisions.
+
 Supply the current concurrencyToken on recipe and policy mutations. Batch and device edits take version, including zero for a new record. DELETE takes version in the query string. Refresh on 409. Bad JSON returns 400, missing credentials 401, insufficient role 403, missing reads 404 and invalid values 422. Publication alone never makes a batch executable.
 
 ## Verification

@@ -10,7 +10,7 @@ internal sealed record Receipt(string Fingerprint, DateTimeOffset Expires, Ackno
 
 internal sealed record Checkpoint(int Version, byte[] Command, JobPhase Phase, int Index,
     long HeldTicks, long SeekingTicks, JobFailure Failure,
-    Receipt[]? Receipts = null, DeviceEvent[]? Events = null)
+    Receipt[]? Receipts = null, DeviceEvent[]? Events = null, ConfigurePolicyCommand? Policy = null)
 {
     public byte[] Encode()
     {

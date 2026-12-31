@@ -39,7 +39,7 @@ MQTT 3.1.1 clears RETAIN on live forwarding, including live copies of retained p
 
 Send a fresh device heartbeat every 10 seconds. `HeartbeatChallenge` creates a one-use nonce and increasing sequence. The API validates the incoming topic, echoes deviceId, bootId, sessionId, sequence and challenge and adds its own timestamp and serverSessionId. The responder ignores duplicates and older sequences in the same session and rejects timestamps 30 seconds old or over 5 seconds ahead. Its per-connection table holds at most 1,024 device sessions. Entries expire from the capacity check after 35 seconds.
 
-Only a matching reply received within 10 seconds can refresh the device's local monotonic deadline. A newer challenge supersedes an unanswered one. Discard the challenge object on reconnect. The exchange proves API reachability to the controller. It does not authorize a start or automatic resume. Device policy enforcement belongs to BIOT-019.
+Only a matching reply received within 10 seconds can refresh the device's local monotonic deadline. A newer challenge supersedes an unanswered one. Discard the challenge object on reconnect. The exchange proves API reachability to the controller. It does not authorize a start or automatic resume. See [offline behaviour](DEVICE-MQTT.md#offline-behaviour--biot-019) for enforcement.
 
 ## Verification
 

@@ -59,6 +59,7 @@ public sealed class DeviceConnection
 
     public async Task RunAsync(CancellationToken ct)
     {
+        if (!runner.Networked) throw new InvalidOperationException("A connected runner is required.");
         if (Interlocked.Exchange(ref running, 1) != 0) throw new InvalidOperationException("Already connected.");
         try
         {
@@ -163,7 +164,7 @@ public sealed class DeviceConnection
                     pulse = time.GetTimestamp();
                 }
                 var changed = false;
-                online = heartbeat.IsFresh(TimeSpan.FromSeconds(30));
+                online = heartbeat.IsFresh(runner.LossTimeout);
                 for (var i = 0; i < 16 && inbox.Reader.TryRead(out var packet); i++)
                 {
                     token.ThrowIfCancellationRequested();
@@ -174,6 +175,7 @@ public sealed class DeviceConnection
                             var reply = (ServerHeartbeat)MqttWire.ReadReport(Channel.ServerHeartbeat, packet.Topic,
                                 packet.Qos, packet.Retain, packet.Payload);
                             if (!heartbeat.Accept(reply)) continue;
+                            runner.ConfirmHeartbeat();
                             if (!online || serverSession != reply.ServerSessionId)
                             {
                                 serverSession = reply.ServerSessionId;
@@ -184,7 +186,7 @@ public sealed class DeviceConnection
                             }
                             online = true;
                         }
-                        else if (client.IsConnected && heartbeat.IsFresh(TimeSpan.FromSeconds(30)))
+                        else if (client.IsConnected && heartbeat.IsFresh(runner.LossTimeout))
                         {
                             var outcome = await runner.DispatchAsync(packet, token);
                             if (outcome != null) await Send(outcome);

@@ -23,7 +23,7 @@ public sealed partial class DispatchStore
         try
         {
             var (committed, command) = await ApplyAsync(connection, report, ct);
-            if (command != null) await publish(command, (report as DeviceState)?.JobId, ct);
+            if (command != null) await publish(command, command is ConfigurePolicyCommand ? null : (report as DeviceState)?.JobId, ct);
             return committed;
         }
         finally
@@ -98,6 +98,15 @@ public sealed partial class DispatchStore
                     AcknowledgedUtc = now, Status = a.Accepted ? CommandStatus.Accepted : CommandStatus.Rejected,
                     RejectionReason = a.Accepted ? null : a.ReasonCode
                 });
+                if (row.Type == "configurePolicy" && a.Accepted)
+                {
+                    var policy = await db.Set<DevicePolicy>().SingleAsync(p => p.Id == row.CommandId && p.DeviceId == id, ct);
+                    if (policy.AcknowledgedUtc == null)
+                        db.Entry(policy).CurrentValues.SetValues(policy with
+                        {
+                            AcknowledgedUtc = now, ConcurrencyToken = Guid.NewGuid()
+                        });
+                }
                 // The corresponding state may follow the ACK at exactly StateSequence.
                 if (contact?.BootId == a.BootId)
                     contact.StateSequence = Math.Max(contact.StateSequence, a.StateSequence - 1);
@@ -144,7 +153,7 @@ public sealed partial class DispatchStore
     static async Task<IDeviceCommand?> ReconcileAsync(BrewContext db, DeviceState state, DateTimeOffset now, CancellationToken ct)
     {
         var lease = await db.Set<ActiveDeviceJob>().FindAsync([state.DeviceId], ct);
-        if (lease == null) return null;
+        if (lease == null) return await ReservePolicyAsync(db, state, now, ct);
         var job = await db.Set<ControllerJob>().SingleAsync(j => j.Id == lease.JobId, ct);
         if (state.Timestamp < job.CreatedUtc) return null;
         if (state.JobId == job.Id)

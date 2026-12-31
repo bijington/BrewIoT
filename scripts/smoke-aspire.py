@@ -216,10 +216,16 @@ def check_stack(folder):
     print("Device log, trace and metric export passed", flush=True)
     with persistent_device(mqtt, certs.parent, folder):
         simulator = Monitor(api, reader, device_ids.split(",")[2])
-        snapshot = simulator.snapshot(lambda s: s["online"] and s["report"] and s["latest"])
+        snapshot = simulator.snapshot(lambda s: s["online"] and s["report"] and s["latest"] and
+                                      s["report"]["policyRevision"] == 2)
+        policy = json.loads(simulator.request(f"devices/{simulator.device}/policy"))
+        assert policy["revisionNumber"] == policy["lastAcknowledgedRevision"] == snapshot["report"]["policyRevision"]
+        assert policy["acknowledgedUtc"] and policy["lossMode"] == "continue"
         assert snapshot["report"]["status"] == "idle" and abs(snapshot["latest"]["liquidC"] - 19) < 0.1
         assert snapshot["latest"]["bootId"] == snapshot["report"]["bootId"]
         with sqlite3.connect(database) as db:
+            assert db.execute("SELECT RevisionNumber FROM DevicePolicy WHERE DeviceId = ? AND AcknowledgedUtc IS NOT NULL",
+                              (snapshot["deviceId"].upper(),)).fetchall() == [(2,)]
             capabilities = json.loads(db.execute("SELECT CapabilitiesJson FROM Controller WHERE Id = ?",
                                                  (snapshot["deviceId"].upper(),)).fetchone()[0])
         assert capabilities["platform"] == "Simulator" and capabilities["deviceId"] == snapshot["deviceId"]

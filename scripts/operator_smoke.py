@@ -77,6 +77,8 @@ def verify(base, operator, reader):
     policy = call("GET", devices + "/policy")
     assert policy["lossMode"] == "pause" and policy["lastAcknowledgedRevision"] is None
     setting = dict(token_of(policy), lossMode="continue", lossTimeoutSeconds=30, continueMaxOfflineSeconds=600)
+    call("PUT", devices + "/policy", dict(setting, lossTimeoutSeconds=14), 422)
+    call("PUT", devices + "/policy", dict(setting, continueMaxOfflineSeconds=29), 422)
     changed = call("PUT", devices + "/policy", setting)
     assert changed["revisionNumber"] == 2 and changed["lastAcknowledgedRevision"] is None
     call("PUT", devices + "/policy", setting, 409)

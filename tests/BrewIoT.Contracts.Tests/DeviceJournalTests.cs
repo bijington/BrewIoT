@@ -14,13 +14,14 @@ public sealed class DeviceJournalTests
     readonly SimulationClock clock = new(DateTimeOffset.UnixEpoch);
     readonly MemoryStateStore store = new();
 
-    Task<ProfileRunner> Open()
+    Task<ProfileRunner> Open(bool connected = false, ThermalPlant? sensor = null)
     {
-        var plant = new ThermalPlant(clock);
+        var plant = sensor ?? new ThermalPlant(clock);
         var controller = new LocalController(clock, plant, plant, new HysteresisRegulator(0.2),
             new SimulatedWatchdog(clock), new ControlLimits(-5, 40, TimeSpan.FromSeconds(30),
                 TimeSpan.FromSeconds(20), default, default, 1, 1));
-        return ProfileRunner.OpenAsync(id, 1, controller, store);
+        return connected ? ProfileRunner.OpenConnectedAsync(id, controller, store) :
+            ProfileRunner.OpenAsync(id, 1, controller, store);
     }
 
     StartJobCommand Start() => new(1, "startJob", Guid.NewGuid(), id, Guid.NewGuid(), Guid.NewGuid(),
@@ -29,6 +30,133 @@ public sealed class DeviceJournalTests
 
     ControlCommand Control(string type, Guid job) => new(1, type, Guid.NewGuid(), id,
         clock.UtcNow, clock.UtcNow.AddMinutes(1), job);
+
+    ConfigurePolicyCommand Policy(string mode, long? maximum = null) =>
+        new(1, "configurePolicy", Guid.NewGuid(), id, clock.UtcNow, clock.UtcNow.AddMinutes(2), 2, mode, 15, maximum);
+
+    [Theory]
+    [InlineData("pause", null, 15)]
+    [InlineData("continue", 25L, 25)]
+    public async Task OfflineDeadlineFreezesUntilExplicitOnlineResume(string mode, long? maximum, int limit)
+    {
+        var plant = new ThermalPlant(clock);
+        await using var runner = await Open(true, plant);
+        runner.ConfirmHeartbeat();
+        Assert.Null(runner.Snapshot().PolicyRevision);
+        Assert.False((await runner.DispatchAsync(MqttWire.Encode(Start())))!.Accepted);
+        Assert.True((await runner.DispatchAsync(MqttWire.Encode(Policy(mode, maximum))))!.Accepted);
+        Assert.False((await runner.DispatchAsync(MqttWire.Encode(Start())))!.Accepted);
+        Assert.True(await runner.StartAsync(Start() with { DevicePolicyRevision = 2 }));
+        await Assert.ThrowsAsync<JsonException>(() => runner.DispatchAsync(MqttWire.Encode(Policy("pause") with { RevisionNumber = 3 })));
+        for (var second = 1; second < limit; second++)
+        {
+            clock.Advance(TimeSpan.FromSeconds(1));
+            runner.Tick();
+            Assert.Equal(JobPhase.Holding, runner.Status.Phase);
+        }
+        var held = runner.Status.Held;
+        clock.Advance(TimeSpan.FromSeconds(1));
+        runner.Tick();
+        Assert.Equal(JobPhase.Paused, runner.Status.Phase);
+        Assert.Equal(0, plant.Demand.SignedFraction);
+        Assert.Equal("ConnectivityLost", runner.RecentEvents().Last().ReasonCode);
+        Assert.False(runner.Resume());
+        clock.Advance(TimeSpan.FromHours(1));
+        runner.ConfirmHeartbeat();
+        Assert.Equal(JobPhase.Paused, runner.Status.Phase);
+        Assert.True(runner.Resume());
+        Assert.Equal(held, runner.Status.Held);
+    }
+
+    [Fact]
+    public async Task UnlimitedContinueStillRequiresRecoveryAndTripsOnBadSensor()
+    {
+        var command = Policy("continue");
+        var packet = MqttWire.Encode(command);
+        await using (var first = await Open(true))
+        {
+            first.ConfirmHeartbeat();
+            Assert.True((await first.DispatchAsync(packet))!.Accepted);
+            Assert.False((await first.DispatchAsync(MqttWire.Encode(Policy("pause") with { RevisionNumber = 1 })))!.Accepted);
+        }
+        await using (var second = await Open(true))
+        {
+            Assert.Equal(2, second.Snapshot().PolicyRevision);
+            Assert.False(await second.StartAsync(Start() with { DevicePolicyRevision = 2 }));
+            second.ConfirmHeartbeat();
+            Assert.True((await second.DispatchAsync(packet))!.Accepted);
+            Assert.True(await second.StartAsync(Start() with { DevicePolicyRevision = 2 }));
+        }
+        var plant = new ThermalPlant(clock, initialC: 20, ambientC: 20);
+        await using var runner = await Open(true, plant);
+        runner.ConfirmHeartbeat();
+        Assert.Equal(JobPhase.RecoveryRequired, runner.Status.Phase);
+        Assert.True(runner.Resume());
+        for (int i = 0; i < 5; i++)
+        {
+            clock.Advance(TimeSpan.FromSeconds(10));
+            runner.Tick();
+            Assert.Equal(JobPhase.Holding, runner.Status.Phase);
+        }
+        plant.Failure = SensorFailure.Missing;
+        runner.Tick();
+        Assert.Equal(JobFailure.Control, runner.Status.Failure);
+        Assert.Equal(0, plant.Demand.SignedFraction);
+    }
+
+    [Fact]
+    public async Task LateHeartbeatCannotEraseMissedDeadlineOrPauseAnotherDevice()
+    {
+        var other = new DeviceJournalTests();
+        await using var pause = await Open(true);
+        await using var keep = await other.Open(true);
+        pause.ConfirmHeartbeat();
+        keep.ConfirmHeartbeat();
+        await pause.DispatchAsync(MqttWire.Encode(Policy("pause")));
+        await keep.DispatchAsync(MqttWire.Encode(other.Policy("continue")));
+        Assert.True(await pause.StartAsync(Start() with { DevicePolicyRevision = 2 }));
+        Assert.True(await keep.StartAsync(other.Start() with { DevicePolicyRevision = 2 }));
+        clock.Advance(TimeSpan.FromSeconds(15));
+        other.clock.Advance(TimeSpan.FromSeconds(15));
+        pause.ConfirmHeartbeat();
+        keep.ConfirmHeartbeat();
+        Assert.Equal(JobPhase.Paused, pause.Status.Phase);
+        Assert.Equal(JobPhase.Holding, keep.Status.Phase);
+    }
+
+    [Fact]
+    public async Task ExpiredDeliveryDoesNotExpireInstalledPolicyAndShortGapsReset()
+    {
+        var packet = MqttWire.Encode(Policy("pause"));
+        await using var runner = await Open(true);
+        runner.ConfirmHeartbeat();
+        Assert.True((await runner.DispatchAsync(packet))!.Accepted);
+        clock.Advance(TimeSpan.FromMinutes(2));
+        runner.ConfirmHeartbeat();
+        await Assert.ThrowsAsync<JsonException>(() => runner.DispatchAsync(packet));
+        Assert.True(await runner.StartAsync(Start() with { DevicePolicyRevision = 2 }));
+        for (int i = 0; i < 2; i++)
+        {
+            clock.Advance(TimeSpan.FromSeconds(14));
+            runner.Tick();
+            runner.ConfirmHeartbeat();
+        }
+        Assert.Equal(TimeSpan.FromSeconds(28), runner.Status.Held);
+        Assert.Equal(JobPhase.Holding, runner.Status.Phase);
+    }
+
+    [Fact]
+    public async Task PolicyFailureCannotExposeAnInstalledRevision()
+    {
+        await using var runner = await Open(true);
+        runner.ConfirmHeartbeat();
+        Assert.Throws<JsonException>(() => MqttWire.Encode(Policy("continue", 14)));
+        Assert.Throws<JsonException>(() => MqttWire.Encode(Policy("pause") with { LossTimeoutSeconds = long.MaxValue }));
+        store.FailWrites = true;
+        await Assert.ThrowsAsync<IOException>(() => runner.DispatchAsync(MqttWire.Encode(Policy("pause"))));
+        Assert.Null(runner.Snapshot().PolicyRevision);
+        Assert.Empty(runner.RecentOutcomes());
+    }
 
     [Fact]
     public async Task LostAckAndRebootReplayOriginalWithoutRestart()

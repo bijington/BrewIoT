@@ -161,7 +161,7 @@ public sealed class BrokerTests
         var controller = new LocalController(clock, plant, plant, new HysteresisRegulator(0.2),
             new SimulatedWatchdog(clock),
             new ControlLimits(-5, 40, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(20), default, default, 1, 1));
-        await using var runner = await ProfileRunner.OpenAsync(id, 1, controller, new MemoryStateStore());
+        await using var runner = await ProfileRunner.OpenConnectedAsync(id, controller, new MemoryStateStore());
         await Assert.ThrowsAsync<AuthenticationException>(() => Connection(runner, Device(1)).RunAsync(default));
         var link = Connection(runner, id);
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
@@ -196,7 +196,7 @@ public sealed class BrokerTests
         var controller = new LocalController(clock, plant, plant, new HysteresisRegulator(0.2),
             new SimulatedWatchdog(clock), new ControlLimits(-5, 40, TimeSpan.FromSeconds(30),
                 TimeSpan.FromSeconds(20), default, default, 1, 1));
-        await using var runner = await ProfileRunner.OpenAsync(id, 1, controller, new MemoryStateStore());
+        await using var runner = await ProfileRunner.OpenConnectedAsync(id, controller, new MemoryStateStore());
         using var server = new Peer(null);
         await server.Connect(ct);
         await server.Listen(id, Topic.DeviceHeartbeat, ct);
@@ -207,6 +207,10 @@ public sealed class BrokerTests
             var pulse = (DeviceHeartbeat)await server.ReceiveReport(Topic.DeviceHeartbeat, ct);
             await server.Send(MqttWire.Encode(new HeartbeatResponder(TimeProvider.System).Reply(pulse)!), ct);
             var now = clock.UtcNow;
+            var policy = new ConfigurePolicyCommand(1, "configurePolicy", Guid.NewGuid(), id,
+                now, now.AddMinutes(1), 1, "pause", 15);
+            await server.Send(MqttWire.Encode(policy), ct);
+            while (runner.Snapshot().PolicyRevision != 1) await Task.Delay(25, ct);
             var start = new StartJobCommand(1, "startJob", Guid.NewGuid(), id, Guid.NewGuid(), Guid.NewGuid(),
                 Guid.NewGuid(), Guid.NewGuid(), 1, now, now.AddMinutes(1),
                 [new(1, "Test", "fermentation", 21, 0.5m, "heat", "fromStageStart", 600, 0)]);
@@ -214,7 +218,7 @@ public sealed class BrokerTests
             // No ACK subscription on the first delivery. Rejoin with a clean server session.
             while (runner.Status.Phase != JobPhase.Holding) await Task.Delay(25, ct);
             Assert.True(await runner.FlushAsync());
-            var original = runner.RecentOutcomes().Single();
+            var original = runner.RecentOutcomes().Single(a => a.JobId == start.JobId);
             Assert.True(original.Accepted);
             clock.Advance(TimeSpan.FromSeconds(3));
             runner.Tick();
@@ -231,9 +235,25 @@ public sealed class BrokerTests
             await retry.Listen(id, Topic.DeviceHeartbeat, ct);
             var next = (DeviceHeartbeat)await retry.ReceiveReport(Topic.DeviceHeartbeat, ct);
             await retry.Send(MqttWire.Encode(new HeartbeatResponder(TimeProvider.System).Reply(next)!), ct);
+            Assert.Equal(runner.RecentOutcomes()[0], await retry.ReceiveReport(Topic.Acknowledgement, ct));
             Assert.Equal(original, await retry.ReceiveReport(Topic.Acknowledgement, ct));
             foreach (var item in runner.RecentEvents())
                 Assert.Equal(item, await retry.ReceiveReport(Topic.Event, ct));
+
+            // Keep the TLS broker connected and stop answering challenges.
+            clock.Advance(TimeSpan.FromSeconds(15));
+            runner.Tick();
+            Assert.Equal(JobPhase.Paused, runner.Status.Phase);
+            using var recovery = new Peer(null);
+            await recovery.Connect(ct);
+            await recovery.Listen(id, Topic.DeviceHeartbeat, ct);
+            var challenge = (DeviceHeartbeat)await recovery.ReceiveReport(Topic.DeviceHeartbeat, ct);
+            await recovery.Send(MqttWire.Encode(new HeartbeatResponder(TimeProvider.System).Reply(challenge)!), ct);
+            await recovery.Send(MqttWire.Encode(new ControlCommand(1, "resumeJob", Guid.NewGuid(), id,
+                clock.UtcNow, clock.UtcNow.AddMinutes(1), start.JobId)), ct);
+            while (runner.Status.Phase == JobPhase.Paused) await Task.Delay(25, ct);
+            Assert.Equal(JobPhase.Reaching, runner.Status.Phase);
+            Assert.Equal(TimeSpan.FromSeconds(3), runner.Status.Held);
         }
         finally
         {

@@ -47,9 +47,60 @@ public partial class RecipeTests
         await using var db = factory.CreateDbContext();
         Assert.Empty(await db.Set<Controller>().ToListAsync());
         var simulator = Guid.Parse(Environment.GetEnvironmentVariable("BREWIOT_SMOKE_SIMULATOR")!);
-        await new RunStore(factory, TimeProvider.System).RegisterAsync(new Controller(simulator,
+        var runs = new RunStore(factory, TimeProvider.System);
+        var initial = await runs.RegisterAsync(new Controller(simulator,
             "Simulated vessel", "Simulator", "{}", "1.0", 1));
+        await runs.RequestPolicyAsync(simulator, initial.ConcurrencyToken, LossMode.Continue, 30, 600);
         await SeedRun(factory, TimeProvider.System, Guid.Parse(Environment.GetEnvironmentVariable("BREWIOT_SMOKE_ID")!));
+    }
+
+    [Fact]
+    public Task SqlitePolicyDispatch() => WithSqlite(ExercisePolicyDispatch);
+
+    [PostgresFact]
+    public Task PostgresPolicyDispatch() => WithPostgres(ExercisePolicyDispatch);
+
+    async Task ExercisePolicyDispatch(BrewContextFactory factory)
+    {
+        await using var db = factory.CreateDbContext();
+        await db.Database.MigrateAsync();
+        var clock = new DispatchClock();
+        var device = Guid.NewGuid();
+        var runs = new RunStore(factory, clock);
+        var policy = await runs.RegisterAsync(new Controller(device, "Test", "Sim", "{}", "1", 1));
+        var store = new DispatchStore(factory, clock, TimeSpan.FromSeconds(30));
+        var connection = Guid.NewGuid();
+        var boot = Guid.NewGuid();
+        var sent = new List<IDeviceCommand>();
+        Task Receive(IDeviceMessage message, bool retained = false) =>
+            store.ReceiveAsync(connection, message, retained, (command, _, _) =>
+            {
+                if (command.Type != "requestState") sent.Add(command);
+                return Task.CompletedTask;
+            }, default);
+        DeviceState Idle(long seq) => new(1, device, boot, Guid.NewGuid(), seq, clock.Time, "idle", null, null, null, 0, 0);
+        await Receive(new DeviceHeartbeat(1, device, boot, Guid.NewGuid(), 1, Guid.NewGuid(), clock.Time));
+        await Receive(Idle(1));
+        Assert.Empty(sent);
+        var requested = await runs.RequestPolicyAsync(device, policy.ConcurrencyToken, LossMode.Pause, 30, null);
+        await Receive(Idle(2), true);
+        await Receive(Idle(1));
+        await Receive(Idle(3) with { FaultFlags = 1 });
+        Assert.Empty(sent);
+        await Receive(Idle(4));
+        var command = Assert.IsType<ConfigurePolicyCommand>(Assert.Single(sent));
+        Assert.Equal(2, command.RevisionNumber);
+        clock.Time = clock.Time.AddSeconds(11);
+        await Receive(Idle(5) with { PolicyRevision = 2 });
+        Assert.Equal(command, sent[1]);
+        var next = await runs.RequestPolicyAsync(device, requested.ConcurrencyToken, LossMode.Continue, 45, null);
+        var ack = new Acknowledgement(1, command.CommandId, device, boot, null, true, "accepted", 5, clock.Time);
+        await Receive(ack);
+        await Receive(ack);
+        Assert.NotNull((await db.Set<DevicePolicy>().SingleAsync(p => p.Id == requested.Id)).AcknowledgedUtc);
+        Assert.Null((await db.Set<DevicePolicy>().SingleAsync(p => p.Id == next.Id)).AcknowledgedUtc);
+        await Receive(Idle(6) with { PolicyRevision = 2 });
+        Assert.Equal(3, Assert.IsType<ConfigurePolicyCommand>(sent[2]).RevisionNumber);
     }
 
     [Fact]

@@ -54,8 +54,7 @@ public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvide
     public async Task<DevicePolicy> RequestPolicyAsync(Guid deviceId, Guid token, LossMode mode, long timeoutSeconds,
         long? maximumOfflineSeconds, CancellationToken ct = default)
     {
-        if (!Enum.IsDefined(mode) || timeoutSeconds <= 0 || maximumOfflineSeconds is <= 0 ||
-            (mode == LossMode.Pause && maximumOfflineSeconds != null))
+        if (!Enum.IsDefined(mode) || !Wire.MqttWire.ValidPolicy(Code(mode), timeoutSeconds, maximumOfflineSeconds))
             throw new ArgumentException("Invalid network loss policy.");
 
         await using var db = await factory.CreateDbContextAsync(ct);

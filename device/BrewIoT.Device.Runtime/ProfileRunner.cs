@@ -16,7 +16,11 @@ public sealed partial class ProfileRunner : IAsyncDisposable
     readonly Channel<Write> writes = System.Threading.Channels.Channel.CreateBounded<Write>(128);
     readonly object gate = new();
     readonly Guid device;
-    readonly int policyRevision;
+    readonly int? simulationRevision;
+    ConfigurePolicyCommand? installed, staged;
+    TimeSpan? lastHeartbeat;
+    bool connectivityLost;
+
     readonly LocalController controller;
     readonly IDeviceStateStore store;
     readonly Task writer;
@@ -28,6 +32,34 @@ public sealed partial class ProfileRunner : IAsyncDisposable
     int index;
     bool disposed;
     Exception? storageError;
+
+    public bool Networked => simulationRevision == null;
+    int PolicyRevision => installed?.RevisionNumber ?? simulationRevision ?? 0;
+    public TimeSpan LossTimeout { get { lock (gate) return TimeSpan.FromSeconds(installed?.LossTimeoutSeconds ?? 30); } }
+    bool Fresh => !Networked || lastHeartbeat is { } pulse && controller.Clock.MonotonicElapsed - pulse < LossTimeout;
+    bool Ready => Fresh && PolicyRevision > 0 && staged == installed;
+
+    // Called only after the transport verifies a one-use challenge. A late reply
+    // cannot erase a crossed deadline between two regulator ticks.
+    public void ConfirmHeartbeat()
+    {
+        lock (gate)
+        {
+            CheckConnectivity();
+            lastHeartbeat = controller.Clock.MonotonicElapsed;
+        }
+    }
+
+    bool CheckConnectivity()
+    {
+        if (!Active || installed == null || lastHeartbeat == null) return false;
+        long? limit = installed.LossMode == "pause" ? installed.LossTimeoutSeconds : installed.ContinueMaxOfflineSeconds;
+        if (limit == null || controller.Clock.MonotonicElapsed - lastHeartbeat < TimeSpan.FromSeconds(limit.Value))
+            return false;
+        connectivityLost = true;
+        Pause();
+        return true;
+    }
 
     FermentationStep Current => profile!.Command.Steps[index];
     bool Active => phase is JobPhase.Reaching or JobPhase.Holding;
@@ -42,7 +74,11 @@ public sealed partial class ProfileRunner : IAsyncDisposable
         }
     }
 
-    public static async Task<ProfileRunner> OpenAsync(Guid device, int policyRevision, LocalController controller,
+    public static Task<ProfileRunner> OpenConnectedAsync(Guid device, LocalController controller,
+        IDeviceStateStore store, CancellationToken ct = default) => OpenAsync(device, null, controller, store, ct);
+
+    // An injected revision is for isolated simulation only.
+    public static async Task<ProfileRunner> OpenAsync(Guid device, int? policyRevision, LocalController controller,
         IDeviceStateStore store, CancellationToken ct = default)
     {
         controller.Disable();
@@ -51,16 +87,24 @@ public sealed partial class ProfileRunner : IAsyncDisposable
         return new(device, policyRevision, controller, store, bytes == null ? null : Checkpoint.Decode(bytes));
     }
 
-    ProfileRunner(Guid device, int policyRevision, LocalController controller, IDeviceStateStore store, Checkpoint? saved)
+    ProfileRunner(Guid device, int? policyRevision, LocalController controller, IDeviceStateStore store, Checkpoint? saved)
     {
         this.device = device;
-        this.policyRevision = policyRevision;
+        simulationRevision = policyRevision;
+        if (saved?.Policy is { } policy)
+        {
+            if (!Networked || policy.DeviceId != device) throw new InvalidDataException("Unexpected device policy.");
+            MqttWire.Encode(policy);
+            staged = installed = policy;
+        }
         this.controller = controller;
         this.store = store;
         RestoreJournal(saved);
         if (saved != null && saved.Phase != JobPhase.Idle)
         {
-            profile = new(saved.Command, device, policyRevision, controller.Limits);
+            var revision = saved.Phase is JobPhase.Completed or JobPhase.Cancelled
+                ? StartJobWire.Decode(saved.Command).DevicePolicyRevision : PolicyRevision;
+            profile = new(saved.Command, device, revision, controller.Limits);
             index = saved.Index;
             if (index < 0 || index >= profile.Command.Steps.Count) throw new InvalidDataException("Invalid stage.");
             timer = Profile.Timer(Current, saved.HeldTicks, saved.SeekingTicks);
@@ -78,14 +122,15 @@ public sealed partial class ProfileRunner : IAsyncDisposable
     async Task<bool> StartCoreAsync(StartJobCommand command, Receipt? receipt, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        var candidate = new Profile(StartJobWire.Encode(command), device, policyRevision, controller.Limits);
+        Profile candidate;
         Task<bool> durable;
         lock (gate)
         {
-            if (disposed || storageError != null || controller.Fault != ControlFault.None ||
+            if (!Ready || disposed || storageError != null || controller.Fault != ControlFault.None ||
                 phase is not (JobPhase.Idle or JobPhase.Completed or JobPhase.Cancelled) ||
                 command.JobId == profile?.Command.JobId || command.CommandId == profile?.Command.CommandId)
                 return false;
+            candidate = new Profile(StartJobWire.Encode(command), device, PolicyRevision, controller.Limits);
             MqttWire.ValidateDelivery(candidate.Command, device, null, controller.Clock.UtcNow);
             if (receipt != null) receipts.Add(receipt);
             profile = candidate;
@@ -99,7 +144,7 @@ public sealed partial class ProfileRunner : IAsyncDisposable
         lock (gate)
         {
             if (disposed || phase != JobPhase.Starting || candidate != profile) return false;
-            if (ct.IsCancellationRequested || controller.Clock.UtcNow < command.IssuedAtUtc ||
+            if (!Ready || ct.IsCancellationRequested || controller.Clock.UtcNow < command.IssuedAtUtc ||
                 controller.Clock.UtcNow >= command.ExpiresAtUtc)
             {
                 Finish(JobPhase.Cancelled);
@@ -111,6 +156,7 @@ public sealed partial class ProfileRunner : IAsyncDisposable
 
     bool BeginStage()
     {
+        connectivityLost = false;
         var mode = Current.ControlMode switch
         {
             "heat" => RegulationMode.Heat, "cool" => RegulationMode.Cool, _ => RegulationMode.Auto
@@ -124,7 +170,7 @@ public sealed partial class ProfileRunner : IAsyncDisposable
     {
         lock (gate)
         {
-            if (disposed || !Active) return;
+            if (disposed || !Active || CheckConnectivity()) return;
             if (!controller.Tick((double)Current.TargetC)) Finish(JobPhase.Faulted, JobFailure.Control);
             else Observe(false);
         }
@@ -181,7 +227,7 @@ public sealed partial class ProfileRunner : IAsyncDisposable
     {
         lock (gate)
         {
-            if (disposed || phase is not (JobPhase.Paused or JobPhase.RecoveryRequired)) return false;
+            if (!Ready || disposed || phase is not (JobPhase.Paused or JobPhase.RecoveryRequired)) return false;
             return BeginStage();
         }
     }
@@ -225,7 +271,7 @@ public sealed partial class ProfileRunner : IAsyncDisposable
     {
         CaptureTransition();
         var checkpoint = new Checkpoint(1, profile?.Payload ?? [], phase, index, timer?.Held.Ticks ?? 0,
-            timer?.Seeking.Ticks ?? 0, failure, receipts.ToArray(), events.ToArray());
+            timer?.Seeking.Ticks ?? 0, failure, receipts.ToArray(), events.ToArray(), staged);
         if (!writes.Writer.TryWrite(new(checkpoint, completion)))
         {
             StorageFailed(new IOException("Checkpoint queue unavailable."));
@@ -253,7 +299,11 @@ public sealed partial class ProfileRunner : IAsyncDisposable
                 {
                     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                     await store.ReplaceAsync(write.Data.Encode(), timeout.Token).ConfigureAwait(false);
-                    lock (gate) committedReceipts = write.Data.Receipts ?? [];
+                    lock (gate)
+                    {
+                        committedReceipts = write.Data.Receipts ?? [];
+                        installed = write.Data.Policy;
+                    }
                 }
             }
             catch (Exception ex)

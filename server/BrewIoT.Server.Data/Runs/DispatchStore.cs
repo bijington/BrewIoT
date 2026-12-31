@@ -74,6 +74,30 @@ public sealed partial class DispatchStore(IDbContextFactory<BrewContext> factory
         }
     }
 
+    // The immutable revision ID doubles as its one command ID. Start the
+    // validity window on first fresh idle contact, even after days offline.
+    static async Task<IDeviceCommand?> ReservePolicyAsync(BrewContext db, DeviceState state,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        if (state.FaultFlags != 0 || state.Status is not ("idle" or "completed" or "cancelled")) return null;
+        var policy = await db.Set<DevicePolicy>().Where(p => p.DeviceId == state.DeviceId)
+            .OrderByDescending(p => p.RevisionNumber).FirstOrDefaultAsync(ct);
+        if (policy == null || policy.RevisionNumber == 1 || policy.AcknowledgedUtc != null ||
+            state.Timestamp < policy.CreatedUtc || state.PolicyRevision > policy.RevisionNumber) return null;
+        var row = await db.Set<OutboxCommand>().FindAsync([policy.Id], ct);
+        if (row == null)
+        {
+            var command = new ConfigurePolicyCommand(1, "configurePolicy", policy.Id, state.DeviceId, now,
+                now.AddMinutes(2), policy.RevisionNumber, policy.LossMode == LossMode.Pause ? "pause" : "continue",
+                policy.LossTimeoutSeconds, policy.ContinueMaxOfflineSeconds);
+            db.Add(new OutboxCommand(policy.Id, state.DeviceId, null, command.Type,
+                Encoding.UTF8.GetString(MqttWire.Encode(command).Payload), now, command.ExpiresAtUtc,
+                now, 1, CommandStatus.Sent));
+            return command;
+        }
+        return Reserve(row, db, state, now, "configurePolicy", null);
+    }
+
     static async Task<IDeviceCommand?> ReserveAsync(BrewContext db, ControllerJob job, DeviceState state,
         DateTimeOffset now, CancellationToken ct)
     {
@@ -84,13 +108,20 @@ public sealed partial class DispatchStore(IDbContextFactory<BrewContext> factory
             return null;
         var type = cancel ? "cancelJob" : "startJob";
         var row = await db.Set<OutboxCommand>().SingleOrDefaultAsync(c => c.JobId == job.Id && c.Type == type, ct);
-        if (row == null || row.Status is not (CommandStatus.Pending or CommandStatus.Uncertain or CommandStatus.Sent)
+        return row == null ? null : Reserve(row, db, state, now, type, job.Id);
+    }
+
+    static IDeviceCommand? Reserve(OutboxCommand row, BrewContext db, DeviceState state, DateTimeOffset now,
+        string type, Guid? jobId)
+    {
+        if (row.Status is not (CommandStatus.Pending or CommandStatus.Uncertain or CommandStatus.Sent)
             || row.Attempts >= AttemptLimit || row.ExpiresUtc <= now || state.Timestamp < row.CreatedUtc ||
             row.LastAttemptUtc is { } last && (now - last < AckWait || state.Timestamp <= last)) return null;
-        var command = MqttWire.ReadCommand(job.DeviceId, state.JobId, now, Topics.For(job.DeviceId, Channel.Command),
+        var command = MqttWire.ReadCommand(state.DeviceId, jobId == null ? null : state.JobId, now,
+            Topics.For(state.DeviceId, Channel.Command),
             1, false, Encoding.UTF8.GetBytes(row.PayloadJson));
         if (command.CommandId != row.CommandId || command.Type != type || command.ExpiresAtUtc != row.ExpiresUtc ||
-            (command is StartJobCommand start ? start.JobId != job.Id : command is not ControlCommand))
+            row.JobId != jobId || command is StartJobCommand start && start.JobId != jobId)
             throw new InvalidDataException("Outbox identity mismatch.");
         db.Entry(row).CurrentValues.SetValues(row with
         {
