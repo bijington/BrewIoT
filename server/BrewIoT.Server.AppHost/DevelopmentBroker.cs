@@ -1,3 +1,4 @@
+using BrewIoT.Device.Contracts.V1;
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -9,7 +10,7 @@ internal sealed class DevelopmentBroker : IDisposable
     public string ServerDirectory => Path.Combine(root.FullName, "server");
     public string ClientDirectory => Path.Combine(root.FullName, "client");
 
-    public DevelopmentBroker()
+    public DevelopmentBroker(Guid[] devices)
     {
         try
         {
@@ -26,6 +27,7 @@ internal sealed class DevelopmentBroker : IDisposable
                 allow_anonymous false
                 require_certificate true
                 use_identity_as_username true
+                use_username_as_clientid true
                 tls_version tlsv1.2
                 cafile /run/brewiot/ca.pem
                 certfile /run/brewiot/cert.pem
@@ -35,18 +37,30 @@ internal sealed class DevelopmentBroker : IDisposable
                 persistence false
                 log_dest stdout
                 """);
-            File.WriteAllText(Path.Combine(ServerDirectory, "acl"), """
-                user brewiot-api
-                topic read brew/v1/devices/+/availability
-                topic read brew/v1/devices/+/capabilities
-                topic read brew/v1/devices/+/state
-                topic read brew/v1/devices/+/telemetry
-                topic read brew/v1/devices/+/heartbeat/device
-                topic read brew/v1/devices/+/acknowledgement
-                topic read brew/v1/devices/+/event
-                topic write brew/v1/devices/+/command
-                topic write brew/v1/devices/+/heartbeat/server
-                """);
+            using var acl = File.CreateText(Path.Combine(ServerDirectory, "acl"));
+            acl.WriteLine("user brewiot-api");
+            foreach (var channel in Enum.GetValues<Channel>())
+            {
+                var rule = Topics.Rule(channel);
+                var permission = rule.FromServer ? "write" : "read";
+                acl.WriteLine($"topic {permission} {Topics.AllDevices(channel)}");
+            }
+
+            if (devices.Length > 32 || devices.Contains(Guid.Empty) || devices.Distinct().Count() != devices.Length)
+                throw new ArgumentException("Specify at most 32 distinct, non-empty development device IDs.");
+
+            foreach (var device in devices)
+            {
+                var directory = Path.Combine(root.FullName, "devices", device.ToString("D"));
+                Directory.CreateDirectory(directory);
+                Issue(ca, directory, device.ToString("D"), false, now);
+                acl.WriteLine($"user {device:D}");
+                foreach (var channel in Enum.GetValues<Channel>())
+                {
+                    var permission = Topics.Rule(channel).FromServer ? "read" : "write";
+                    acl.WriteLine($"topic {permission} {Topics.For(device, channel)}");
+                }
+            }
         }
         catch
         {

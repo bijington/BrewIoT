@@ -13,6 +13,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
+import xml.etree.ElementTree as xml
 import zipfile
 
 project = Path(__file__).resolve().parents[1] / "server/BrewIoT.Server.AppHost"
@@ -100,6 +102,25 @@ def reject_anonymous(broker, ca):
                 raise
 
 
+device_ids = ",".join(str(uuid.uuid4()) for _ in range(2))
+contracts = project.parents[1] / "tests/BrewIoT.Contracts.Tests"
+
+
+def check_wire(phase, broker, root):
+    method = {"echo": "AuthenticatedApiEchoesOnlyValidHeartbeats", "isolation": "TopicIsolationLastWillAndCleanReconnect"}[phase]
+    env = dict(os.environ, BREWIOT_MQTT_PHASE=phase, BREWIOT_MQTT_ENDPOINT=broker,
+               BREWIOT_MQTT_ROOT=str(root), BREWIOT_MQTT_IDS=device_ids)
+    with tempfile.TemporaryDirectory(prefix="mqtt-test-") as output:
+        result = subprocess.run(["dotnet", "test", str(contracts), "--no-build", "--filter", "FullyQualifiedName~" + method,
+                                 "--logger", "trx;LogFileName=broker.trx", "--results-directory", output], env=env, timeout=60)
+        if result.returncode:
+            raise RuntimeError(f"MQTT {phase} contract test failed")
+        report = Path(output) / "broker.trx"
+        outcomes = [row.get("outcome") for row in xml.parse(report).iterfind(".//{*}UnitTestResult")]
+    if outcomes != ["Passed"]:
+        raise RuntimeError(f"MQTT {phase} contract test did not execute")
+
+
 def check_stack(folder):
     def ready():
         current = resources()
@@ -121,17 +142,21 @@ def check_stack(folder):
     reject_anonymous(mqtt, certs / "ca.pem")
     print("AppHost ready, mutual TLS enforced", flush=True)
 
+    check_wire("echo", mqtt, certs.parent)
     for resource, downstream in [("mosquitto", api), ("apiservice", web)]:
         aspire("resource", resource, "stop")
         try:
             wait_for(lambda: status(downstream + "/health") == 503, resource + " outage detection")
             if status(downstream + "/alive") != 200:
                 raise RuntimeError("Dependency failure affected process liveness")
+            if resource == "apiservice":
+                check_wire("isolation", mqtt, certs.parent)
         finally:
             aspire("resource", resource, "start")
         wait_for(lambda: status(api + "/health") == status(web + "/health") == 200, resource + " recovery")
         if status(web + "/Recipes") != 200:
             raise RuntimeError("Web could not load recipes through the API")
+        check_wire("echo", mqtt, certs.parent)
         print(resource + " recovery passed", flush=True)
 
     def telemetry():
@@ -153,9 +178,10 @@ def check_stack(folder):
 
 if resources():
     raise SystemExit("Stop this checkout's AppHost before running the isolated smoke test.")
+subprocess.run(["dotnet", "build", str(contracts), "--nologo"], check=True, timeout=120)
 with tempfile.TemporaryDirectory(prefix="brewiot-aspire-") as temp:
     directory = Path(temp)
-    env = dict(os.environ, Database__Directory=temp, Database__Provider="Sqlite", DOTNET_ENVIRONMENT="Development",
+    env = dict(os.environ, Broker__Devices=device_ids, Database__Directory=temp, Database__Provider="Sqlite", DOTNET_ENVIRONMENT="Development",
                ASPNETCORE_ENVIRONMENT="Development", DOTNET_LAUNCH_PROFILE="http", ASPNETCORE_URLS="http://localhost:15171",
                DOTNET_DASHBOARD_OTLP_ENDPOINT_URL="http://localhost:19237",
                DOTNET_RESOURCE_SERVICE_ENDPOINT_URL="http://localhost:20034", ASPIRE_ALLOW_UNSECURED_TRANSPORT="true")

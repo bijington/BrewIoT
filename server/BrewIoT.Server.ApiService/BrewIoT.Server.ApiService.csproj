@@ -16,6 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../shared/BrewIoT.Device.Contracts/BrewIoT.Device.Contracts.csproj" />
     <ProjectReference Include="..\..\shared\BrewIoT.Shared.Models\BrewIoT.Shared.Models.csproj" />
     <ProjectReference Include="..\BrewIoT.Server.Data\BrewIoT.Server.Data.csproj" />
     <ProjectReference Include="..\BrewIoT.Server.ServiceDefaults\BrewIoT.Server.ServiceDefaults.csproj" />

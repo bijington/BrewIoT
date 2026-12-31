@@ -1,7 +1,10 @@
 var builder = DistributedApplication.CreateBuilder(args);
 var provider = builder.Configuration["Database:Provider"] ?? "Sqlite";
 
-using var certificates = new DevelopmentBroker();
+var devices = (builder.Configuration["Broker:Devices"] ?? "")
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+    .Select(id => Guid.ParseExact(id, "D")).ToArray();
+using var certificates = new DevelopmentBroker(devices);
 var broker = builder.AddContainer("mosquitto", "eclipse-mosquitto", "2.1.4")
     .WithImageSHA256("fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4")
     .WithBindMount(certificates.ServerDirectory, "/run/brewiot", isReadOnly: true)
