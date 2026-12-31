@@ -46,6 +46,9 @@ public partial class RecipeTests
         var factory = new BrewContextFactory("Sqlite", $"Data Source={file}", false);
         await using var db = factory.CreateDbContext();
         Assert.Empty(await db.Set<Controller>().ToListAsync());
+        var simulator = Guid.Parse(Environment.GetEnvironmentVariable("BREWIOT_SMOKE_SIMULATOR")!);
+        await new RunStore(factory, TimeProvider.System).RegisterAsync(new Controller(simulator,
+            "Simulated vessel", "Simulator", "{}", "1.0", 1));
         await SeedRun(factory, TimeProvider.System, Guid.Parse(Environment.GetEnvironmentVariable("BREWIOT_SMOKE_ID")!));
     }
 

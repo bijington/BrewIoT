@@ -106,12 +106,12 @@ def reject_anonymous(broker, ca):
 
 
 reader = secrets.token_hex(32)
-device_ids = ",".join(str(uuid.uuid4()) for _ in range(2))
+device_ids = ",".join(str(uuid.uuid4()) for _ in range(3))
 contracts = project.parents[1] / "tests/BrewIoT.Contracts.Tests"
 
 
 def check_wire(phase, broker, root):
-    method = {"dispatch": "DispatchFromPrivateOutbox", "echo": "AuthenticatedApiEchoesOnlyValidHeartbeats", "isolation": "TopicIsolationLastWillAndCleanReconnect"}[phase]
+    method = {"simulator": "SimulatorPublishesReports", "dispatch": "DispatchFromPrivateOutbox", "echo": "AuthenticatedApiEchoesOnlyValidHeartbeats", "isolation": "TopicIsolationLastWillAndCleanReconnect"}[phase]
     env = dict(os.environ, BREWIOT_MQTT_PHASE=phase, BREWIOT_MQTT_ENDPOINT=broker,
                BREWIOT_MQTT_ROOT=str(root), BREWIOT_MQTT_IDS=device_ids)
     with tempfile.TemporaryDirectory(prefix="mqtt-test-") as output:
@@ -148,7 +148,8 @@ def check_stack(folder):
 
     check_wire("echo", mqtt, certs.parent)
     database = folder / "brewiot.db"
-    fixture = dict(os.environ, BREWIOT_SMOKE_DB=str(database), BREWIOT_SMOKE_ID=device_ids.split(",")[0])
+    fixture = dict(os.environ, BREWIOT_SMOKE_DB=str(database), BREWIOT_SMOKE_ID=device_ids.split(",")[0],
+                   BREWIOT_SMOKE_SIMULATOR=device_ids.split(",")[2])
     subprocess.run(["dotnet", "test", str(contracts.parent / "BrewIoT.Recipes.Tests"),
                     "--filter", "FullyQualifiedName~SeedPrivateBrokerRun"], env=fixture, check=True, timeout=90)
     monitor = Monitor(api, reader, device_ids.split(",")[0])
@@ -192,6 +193,17 @@ def check_stack(folder):
     if not metrics_received.wait(15):
         raise RuntimeError("Missing OTLP counters or lag histogram")
     print("Device log, trace and metric export passed", flush=True)
+    check_wire("simulator", mqtt, certs.parent)
+    simulator = Monitor(api, reader, device_ids.split(",")[2])
+    snapshot = simulator.snapshot(lambda s: s["online"] and s["report"] and s["latest"])
+    assert snapshot["report"]["status"] == "idle" and snapshot["latest"]["liquidC"] == 19
+    assert snapshot["latest"]["bootId"] == snapshot["report"]["bootId"]
+    with sqlite3.connect(database) as db:
+        capabilities = json.loads(db.execute("SELECT CapabilitiesJson FROM Controller WHERE Id = ?",
+                                             (snapshot["deviceId"].upper(),)).fetchone()[0])
+    assert capabilities["platform"] == "Simulator" and capabilities["deviceId"] == snapshot["deviceId"]
+    simulator.close()
+    print("Registered simulator capabilities, state and reading passed", flush=True)
     for resource, downstream in [("mosquitto", api), ("apiservice", web)]:
         aspire("resource", resource, "stop")
         try:

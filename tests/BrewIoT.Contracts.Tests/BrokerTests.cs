@@ -130,6 +130,18 @@ public sealed class BrokerTests
         Assert.True(challenge.Accept(await peer.ReceiveHeartbeat(ct)));
     }
 
+    [LiveFact("simulator")]
+    public async Task SimulatorPublishesReports()
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var id = Device(2);
+        using var peer = new Peer(id);
+        await peer.Connect(deadline.Token);
+        var simulator = new BrewIoT.Device.Simulator.SimulatedDevice(id, DateTimeOffset.UtcNow);
+        while (simulator.Link.TryRead(out var report))
+            await peer.Send(MqttWire.Encode(report), deadline.Token);
+    }
+
     [LiveFact("dispatch")]
     public async Task DispatchFromPrivateOutbox()
     {

@@ -11,6 +11,7 @@ checks = {
     "shared/BrewIoT.Shared.Models": set(),
     "shared/BrewIoT.Device.Contracts": set(),
     "device/BrewIoT.Device.Core": set(),
+    "device/BrewIoT.Device.Simulator": {"BrewIoT.Device.Core", "BrewIoT.Device.Contracts"},
 }
 for project in sys.argv[1:] or checks:
     assets = root / project / "obj/project.assets.json"
@@ -20,7 +21,7 @@ for project in sys.argv[1:] or checks:
         if entry["type"] == "project" and name not in checks[project]:
             raise SystemExit(f"{project} has unexpected project dependency {name}")
         if entry["type"] == "package" and (
-            project == "device/BrewIoT.Device.Core"
+            project in ("device/BrewIoT.Device.Core", "device/BrewIoT.Device.Simulator")
             or "entityframeworkcore" in name.lower()
             or "mqtt" in name.lower()
             or name.lower().startswith(("npgsql", "microsoft.data.sqlite", "sqlitepclraw"))

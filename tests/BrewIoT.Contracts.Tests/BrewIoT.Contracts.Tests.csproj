@@ -13,5 +13,6 @@
     <ProjectReference Include="../../shared/BrewIoT.Shared.Models/BrewIoT.Shared.Models.csproj" />
     <ProjectReference Include="../../shared/BrewIoT.Device.Contracts/BrewIoT.Device.Contracts.csproj" />
     <ProjectReference Include="../../device/BrewIoT.Device.Core/BrewIoT.Device.Core.csproj" />
+    <ProjectReference Include="../../device/BrewIoT.Device.Simulator/BrewIoT.Device.Simulator.csproj" />
   </ItemGroup>
 </Project>
