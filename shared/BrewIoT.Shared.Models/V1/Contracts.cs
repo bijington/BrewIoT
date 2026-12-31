@@ -23,7 +23,6 @@ public sealed record DeviceDto(Guid Id, string Name, string Platform, string Fir
 public sealed record PolicyEdit(Guid ConcurrencyToken, string LossMode, long LossTimeoutSeconds, long? ContinueMaxOfflineSeconds);
 public sealed record PolicyDto(Guid DeviceId, int RevisionNumber, string LossMode, long LossTimeoutSeconds,
     long? ContinueMaxOfflineSeconds, int? LastAcknowledgedRevision, DateTimeOffset? AcknowledgedUtc, Guid ConcurrencyToken);
-public sealed record StartRequest(Guid DeviceId, Guid BatchId);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true, AllowDuplicateProperties = false)]
@@ -44,5 +43,4 @@ public sealed record StartRequest(Guid DeviceId, Guid BatchId);
 [JsonSerializable(typeof(DeviceDto[]))]
 [JsonSerializable(typeof(PolicyEdit))]
 [JsonSerializable(typeof(PolicyDto))]
-[JsonSerializable(typeof(StartRequest))]
 public partial class OperatorJson : JsonSerializerContext;

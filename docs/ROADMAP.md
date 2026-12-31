@@ -1,6 +1,6 @@
 # BrewIoT — implementation roadmap
 
-**Status:** [M0 audit](AUDIT.md) reviewed and approved. BIOT-004 and BIOT-005 verified in [CI run 52775703529](https://github.com/bijington/BrewIoT/actions/runs/52775703529) at `900e69d`. Linux server, SQLite smoke test, Pi ARM64 cross-build and all four MAUI builds passed. See [build notes](../README.md). [BIOT-006](CONTRACTS.md) verified locally with contract tests and SQLite smoke checks. [BIOT-007](RECIPES.md) verified locally against SQLite and PostgreSQL 17. [BIOT-008](RUNS.md) verified locally on SQLite and PostgreSQL 17. [BIOT-009](DATABASE.md) verified locally with both providers, offline import and restored backups. [BIOT-010](OPERATOR-API.md) verified locally with authenticated HTTP smoke tests on both providers. BIOT-011 onward unstarted.
+**Status:** [M0 audit](AUDIT.md) reviewed and approved. BIOT-004 and BIOT-005 verified in [CI run 52775703529](https://github.com/bijington/BrewIoT/actions/runs/52775703529) at `900e69d`. Linux server, SQLite smoke test, Pi ARM64 cross-build and all four MAUI builds passed. See [build notes](../README.md). [BIOT-006](CONTRACTS.md) verified locally with contract tests and SQLite smoke checks. [BIOT-007](RECIPES.md) verified locally against SQLite and PostgreSQL 17. [BIOT-008](RUNS.md) verified locally on SQLite and PostgreSQL 17. [BIOT-009](DATABASE.md) verified locally with both providers. [BIOT-010](OPERATOR-API.md) verified locally with authenticated HTTP smoke tests on both providers. BIOT-011 onward unstarted.
 **Authority:** SPECIFICATION.md contains complete requirements and technical details. AGENTS.md governs implementation. This roadmap sequences those requirements; it does not replace them.
 
 ## Operating model
@@ -35,7 +35,7 @@
 
 ### BIOT-002 — Target architecture and data migration plan
 - Dependencies: BIOT-001.
-- Scope: map existing code onto specification; select retained/refactored/removed pieces, propose minimal project boundaries and old-data export/mapping. Clarify MAUI workload and Meadow compatibility spikes.
+- Scope: map existing code onto specification; select retained/refactored/removed pieces, propose minimal project boundaries. Clarify MAUI workload and Meadow compatibility spikes.
 - Acceptance: audit records dependency graph, recommended solution and concrete migration sequence, potential destructive changes, open decisions, and alternatives for retaining useful hardware code. No destructive migration or code reorganisation yet.
 
 ### BIOT-003 — Approval checkpoint and first slices
@@ -75,8 +75,8 @@
 
 ### BIOT-009 — Dual provider composition and migrations
 - Depends: BIOT-008.
-- Scope: SQLite/Npgsql provider selection, separate migrations, design-time factories/runner, legacy conversion without silently discarding records, no hidden database in container. Support default SQLite without Postgres service; optional Postgres profile.
-- Acceptance/tests: create and upgrade both real providers; identical recipe precision, UTC, constraints, ordering and job/outbox concurrency tests; existing incomplete temperature steps migrate to non-executable drafts or explicitly resolve. Document source backup, transfer and verification procedure for future production switch (no automatic data copy merely by changing config).
+- Scope: SQLite/Npgsql provider selection, separate migrations, design-time factories/runner, one initial schema per provider, no hidden database in container. Support default SQLite without Postgres service; optional Postgres profile.
+- Acceptance/tests: initialise both real providers; identical recipe precision, UTC, constraints, ordering and job/outbox concurrency tests. Document source backup, transfer and verification procedure for future production switch (no automatic data copy merely by changing config).
 
 ### BIOT-010 — Shared v1 HTTP API for recipe/batch/device operations
 - Depends: BIOT-009.

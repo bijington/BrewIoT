@@ -1,12 +1,12 @@
 # Operator API v1
 
-BIOT-010 starts from M2 commit `73ef59f`. Web and MAUI register the same `OperatorClient` in the .NET 11 target of BrewIoT.Shared.Models. The existing screens still use legacy endpoints. The shared client expects an HttpClient configured with the API base URI and a credential handler. Host session management, MAUI secure storage and SignalR are BIOT-021.
+Web and MAUI use the same OperatorClient. Open Recipes or Devices over HTTPS and enter the API token. Razor keeps credentials in a server-side memory session and uses an HTTPS-only session cookie. For standalone hosting set `services__apiservice__https__0` to the HTTPS API address. MAUI accepts an HTTPS address and keeps the token in memory until disconnect. Full workflows follow in M5.
 
 ## Access
 
-Provide distinct randomly generated bearer tokens through protected configuration under `Authentication__ReaderToken` and `Authentication__OperatorToken`. Generate at least 32 random bytes per role and encode as hex. Missing credentials or configured tokens shorter than 32 characters grant no access. Send the appropriate token in the Authorization header using the Bearer scheme. Use HTTPS. Plain HTTP is accepted only on loopback for development. Never proxy untrusted traffic to this development setup, expose legacy routes publicly, or embed credentials in the browser or source. Rotate by replacing secrets and restarting the API.
+Provide distinct randomly generated bearer tokens through protected configuration under `Authentication__ReaderToken` and `Authentication__OperatorToken`. Generate at least 32 random bytes per role and encode as hex. Missing credentials or configured tokens shorter than 32 characters grant no access. Send the appropriate token in the Authorization header using the Bearer scheme. Use HTTPS. Plain HTTP is accepted only on loopback for development. Never proxy untrusted traffic to this development setup, or embed credentials in the browser or source. Rotate by replacing secrets and restarting the API.
 
-The role tokens are a local interim mechanism. They do not identify individual users. The v1 authorization policy covers only the routes below. Existing legacy endpoints remain separate and unauthenticated during client migration.
+The role tokens are a local interim mechanism. They do not identify individual users.
 
 ## Routes under /api/v1
 
@@ -35,4 +35,4 @@ Supply the current concurrencyToken on recipe and policy mutations. Batch and de
 
 ## Verification
 
-Build BrewIoT.Server.slnf, run both test projects and follow [database smoke instructions](DATABASE.md) on temporary SQLite and disposable PostgreSQL. Smoke tests use ephemeral role tokens. They verify access control, draft preservation, remapped links, stale and archived edits, policy intent and blocked job requests.
+Build BrewIoT.Server.slnf, run both test projects and follow [database smoke instructions](DATABASE.md) on temporary SQLite and disposable PostgreSQL. Run `python3 scripts/smoke-web.py` for authenticated Razor forms over HTTPS. Smoke tests use ephemeral role tokens. They verify access control, draft preservation, remapped links, stale and archived edits, policy intent and blocked job requests.

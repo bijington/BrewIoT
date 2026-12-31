@@ -24,6 +24,5 @@
         </None>
     </ItemGroup>
     <!-- <ItemGroup>
-      <ProjectReference Include="..\BrewIoT.Device.Api\BrewIoT.Device.Api.csproj" />
     </ItemGroup> -->
 </Project>

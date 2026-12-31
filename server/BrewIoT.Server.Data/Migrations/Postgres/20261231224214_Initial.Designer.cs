@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BrewIoT.Server.Data.Migrations.Postgres;
 
 [DbContext(typeof(PostgresBrewContext))]
-[Migration("20261230201805_ControllerRuns")]
-partial class _20261230201805_ControllerRuns
+[Migration("20261231224214_Initial")]
+partial class _20261231224214_Initial
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -24,153 +24,6 @@ partial class _20261230201805_ControllerRuns
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
-
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.Device", b =>
-            {
-                var id = b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("integer");
-
-                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
-
-                b.Property<int>("DeviceType")
-                    .HasColumnType("integer");
-
-                b.Property<string>("Name")
-                    .IsRequired()
-                    .HasColumnType("text");
-
-                b.HasKey("Id");
-
-                b.ToTable("Devices");
-            });
-
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.DeviceReading", b =>
-            {
-                var id = b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("integer");
-
-                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
-
-                b.Property<double>("AmbientTemperature")
-                    .HasColumnType("double precision");
-
-                b.Property<int>("DeviceId")
-                    .HasColumnType("integer");
-
-                b.Property<double>("LiquidTemperature")
-                    .HasColumnType("double precision");
-
-                b.Property<double>("TargetTemperature")
-                    .HasColumnType("double precision");
-
-                b.Property<DateTime>("Timestamp")
-                    .HasColumnType("timestamp with time zone");
-
-                b.HasKey("Id");
-
-                b.HasIndex("DeviceId");
-
-                b.ToTable("DeviceReadings");
-            });
-
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.Job", b =>
-            {
-                var id = b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("integer");
-
-                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
-
-                b.Property<int>("DeviceId")
-                    .HasColumnType("integer");
-
-                b.Property<int>("RecipeId")
-                    .HasColumnType("integer");
-
-                b.HasKey("Id");
-
-                b.HasIndex("DeviceId");
-
-                b.HasIndex("RecipeId");
-
-                b.ToTable("Jobs");
-            });
-
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.JobStage", b =>
-            {
-                var id = b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("integer");
-
-                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
-
-                b.Property<DateTime>("EndTime")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<int>("JobId")
-                    .HasColumnType("integer");
-
-                b.Property<int>("RecipeStepId")
-                    .HasColumnType("integer");
-
-                b.Property<DateTime>("StartTime")
-                    .HasColumnType("timestamp with time zone");
-
-                b.Property<int>("Status")
-                    .HasColumnType("integer");
-
-                b.HasKey("Id");
-
-                b.HasIndex("JobId");
-
-                b.HasIndex("RecipeStepId");
-
-                b.ToTable("JobStages");
-            });
-
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.Recipe", b =>
-            {
-                var id = b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("integer");
-
-                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
-
-                b.Property<string>("Name")
-                    .IsRequired()
-                    .HasColumnType("text");
-
-                b.Property<int>("Version")
-                    .HasColumnType("integer");
-
-                b.HasKey("Id");
-
-                b.ToTable("Recipes");
-            });
-
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.RecipeStep", b =>
-            {
-                var id = b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("integer");
-
-                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
-
-                b.Property<string>("Name")
-                    .IsRequired()
-                    .HasColumnType("text");
-
-                b.Property<int?>("RecipeId")
-                    .HasColumnType("integer");
-
-                b.HasKey("Id");
-
-                b.HasIndex("RecipeId");
-
-                b.ToTable("RecipeSteps");
-            });
 
         modelBuilder.Entity("BrewIoT.Server.Data.Runs.ActiveDeviceJob", b =>
             {
@@ -275,6 +128,10 @@ partial class _20261230201805_ControllerRuns
                     .HasMaxLength(32)
                     .HasColumnType("character varying(32)");
 
+                b.Property<long>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint");
+
                 b.HasKey("Id");
 
                 b.HasIndex("RecipeVersionId", "CreatedUtc");
@@ -315,6 +172,10 @@ partial class _20261230201805_ControllerRuns
 
                 b.Property<int>("ProtocolVersion")
                     .HasColumnType("integer");
+
+                b.Property<long>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("bigint");
 
                 b.HasKey("Id");
 
@@ -1206,62 +1067,6 @@ partial class _20261230201805_ControllerRuns
                 b.ToTable("YeastDetail");
             });
 
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.DeviceReading", b =>
-            {
-                b.HasOne("BrewIoT.Server.Data.Models.Device", "Device")
-                    .WithMany()
-                    .HasForeignKey("DeviceId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.Navigation("Device");
-            });
-
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.Job", b =>
-            {
-                b.HasOne("BrewIoT.Server.Data.Models.Device", "Device")
-                    .WithMany()
-                    .HasForeignKey("DeviceId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.HasOne("BrewIoT.Server.Data.Models.Recipe", "Recipe")
-                    .WithMany()
-                    .HasForeignKey("RecipeId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.Navigation("Device");
-
-                b.Navigation("Recipe");
-            });
-
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.JobStage", b =>
-            {
-                b.HasOne("BrewIoT.Server.Data.Models.Job", "Job")
-                    .WithMany()
-                    .HasForeignKey("JobId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.HasOne("BrewIoT.Server.Data.Models.RecipeStep", "RecipeStep")
-                    .WithMany()
-                    .HasForeignKey("RecipeStepId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.Navigation("Job");
-
-                b.Navigation("RecipeStep");
-            });
-
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.RecipeStep", b =>
-            {
-                b.HasOne("BrewIoT.Server.Data.Models.Recipe", null)
-                    .WithMany("Steps")
-                    .HasForeignKey("RecipeId");
-            });
-
         modelBuilder.Entity("BrewIoT.Server.Data.Runs.ActiveDeviceJob", b =>
             {
                 b.HasOne("BrewIoT.Server.Data.Runs.Controller", null)
@@ -1517,11 +1322,6 @@ partial class _20261230201805_ControllerRuns
                     .HasForeignKey("BrewIoT.Server.Recipes.YeastDetail", "IngredientId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
-            });
-
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.Recipe", b =>
-            {
-                b.Navigation("Steps");
             });
 
         modelBuilder.Entity("BrewIoT.Server.Recipes.FermentationProfile", b =>

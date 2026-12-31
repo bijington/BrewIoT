@@ -3,156 +3,512 @@ using System;
 using BrewIoT.Server.Data.Contexts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 #nullable disable
 
-namespace BrewIoT.Server.Data.Migrations;
+namespace BrewIoT.Server.Data.Migrations.Sqlite;
 
 [DbContext(typeof(BrewContext))]
-[Migration("20261230152714_RecipeVersions")]
-partial class _20261230152714_RecipeVersions
+partial class BrewContextModelSnapshot : ModelSnapshot
 {
-    /// <inheritdoc />
-    protected override void BuildTargetModel(ModelBuilder modelBuilder)
+    // If you encounter a merge conflict in the line below, it means you need to
+    // discard one of the migration branches and recreate its migrations on top of
+    // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
+    public override string LastMigrationId => "20261231224211_Initial";
+
+    protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder.HasAnnotation("ProductVersion", "11.0.1");
 
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.Device", b =>
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.ActiveDeviceJob", b =>
             {
-                b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
+                b.Property<Guid>("DeviceId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("BatchId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("JobId")
+                    .HasColumnType("TEXT");
+
+                b.HasKey("DeviceId");
+
+                b.HasIndex("BatchId")
+                    .IsUnique();
+
+                b.HasIndex("JobId")
+                    .IsUnique();
+
+                b.HasIndex("JobId", "DeviceId", "BatchId");
+
+                b.ToTable("ActiveDeviceJob");
+            });
+
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.BatchMeasurement", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("BatchId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Notes")
+                    .HasMaxLength(8000)
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("RecordedUtc")
                     .HasColumnType("INTEGER");
 
-                b.Property<int>("DeviceType")
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Unit")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("Value")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("BatchId", "RecordedUtc");
+
+                b.ToTable("BatchMeasurement");
+            });
+
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.BrewBatch", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("ActualFinalGravity")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int?>("ActualOriginalGravity")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long?>("ActualVolumeMl")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("BatchName")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("BatchNumber")
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<long?>("BrewedUtc")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("CreatedUtc")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Notes")
+                    .HasMaxLength(8000)
+                    .HasColumnType("TEXT");
+
+                b.Property<long?>("PackagedUtc")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("RecipeVersionId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("RecipeVersionId", "CreatedUtc");
+
+                b.ToTable("BrewBatch");
+            });
+
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.Controller", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<long?>("ArchivedUtc")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("CapabilitiesJson")
+                    .IsRequired()
+                    .HasMaxLength(32768)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("FirmwareVersion")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<long?>("LastSeenUtc")
                     .HasColumnType("INTEGER");
 
                 b.Property<string>("Name")
                     .IsRequired()
+                    .HasMaxLength(200)
                     .HasColumnType("TEXT");
+
+                b.Property<string>("Platform")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("ProtocolVersion")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("Version")
+                    .IsConcurrencyToken()
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
-                b.ToTable("Devices");
+                b.HasIndex("ArchivedUtc");
+
+                b.ToTable("Controller");
             });
 
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.DeviceReading", b =>
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.ControllerJob", b =>
             {
-                b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<long?>("AcceptedUtc")
                     .HasColumnType("INTEGER");
 
-                b.Property<double>("AmbientTemperature")
-                    .HasColumnType("REAL");
+                b.Property<Guid>("BatchId")
+                    .HasColumnType("TEXT");
 
-                b.Property<int>("DeviceId")
+                b.Property<Guid>("ConcurrencyToken")
+                    .IsConcurrencyToken()
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("CreatedUtc")
                     .HasColumnType("INTEGER");
 
-                b.Property<double>("LiquidTemperature")
-                    .HasColumnType("REAL");
+                b.Property<Guid>("DeviceId")
+                    .HasColumnType("TEXT");
 
-                b.Property<double>("TargetTemperature")
-                    .HasColumnType("REAL");
+                b.Property<int>("DevicePolicyRevision")
+                    .HasColumnType("INTEGER");
 
-                b.Property<DateTime>("Timestamp")
+                b.Property<string>("ExecutionSnapshotJson")
+                    .IsRequired()
+                    .HasMaxLength(32768)
+                    .HasColumnType("TEXT");
+
+                b.Property<long?>("FinishedUtc")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("ProfileId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("RecipeVersionId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ReportedState")
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("RequestedState")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<long?>("StartedUtc")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("TerminalReason")
+                    .HasMaxLength(200)
                     .HasColumnType("TEXT");
 
                 b.HasKey("Id");
+
+                b.HasIndex("BatchId", "CreatedUtc");
+
+                b.HasIndex("BatchId", "RecipeVersionId");
+
+                b.HasIndex("DeviceId", "CreatedUtc");
+
+                b.HasIndex("DeviceId", "DevicePolicyRevision");
+
+                b.HasIndex("RecipeVersionId", "ProfileId");
+
+                b.ToTable("ControllerJob");
+            });
+
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.ControllerReading", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("AmbientC")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("BootId")
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("CoolingOutput")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("DeviceId")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("FaultFlags")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("HeatingOutput")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid?>("JobId")
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("LiquidC")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("ReceivedUtc")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("SampledUtc")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("Sequence")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid?>("StageId")
+                    .HasColumnType("TEXT");
+
+                b.Property<int?>("TargetC")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DeviceId", "SampledUtc");
+
+                b.HasIndex("JobId", "DeviceId");
+
+                b.HasIndex("JobId", "SampledUtc");
+
+                b.HasIndex("JobId", "StageId");
+
+                b.HasIndex("DeviceId", "BootId", "Sequence")
+                    .IsUnique();
+
+                b.ToTable("ControllerReading", t =>
+                    {
+                        t.HasCheckConstraint("CK_Reading", "\"Sequence\" >= 0 AND (\"StageId\" IS NULL OR \"JobId\" IS NOT NULL) AND \"HeatingOutput\" BETWEEN 0 AND 10000 AND \"CoolingOutput\" BETWEEN 0 AND 10000");
+                    });
+            });
+
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.DevicePolicy", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<long?>("AcknowledgedUtc")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("ConcurrencyToken")
+                    .IsConcurrencyToken()
+                    .HasColumnType("TEXT");
+
+                b.Property<long?>("ContinueMaxOfflineSeconds")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("CreatedUtc")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("DeviceId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("LossMode")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("LossTimeoutSeconds")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("RevisionNumber")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.ToTable("DevicePolicy", t =>
+                    {
+                        t.HasCheckConstraint("CK_LossPolicy", "\"RevisionNumber\" > 0 AND \"LossTimeoutSeconds\" > 0 AND (\"ContinueMaxOfflineSeconds\" IS NULL OR (\"LossMode\" = 'Continue' AND \"ContinueMaxOfflineSeconds\" > 0))");
+                    });
+            });
+
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.JobEvent", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("BootId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("DeviceId")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("EventSequence")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("EventType")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("JobId")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("OccurredUtc")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("PayloadJson")
+                    .IsRequired()
+                    .HasMaxLength(32768)
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("ReceivedUtc")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("Id");
+
+                b.HasIndex("JobId", "DeviceId");
+
+                b.HasIndex("JobId", "OccurredUtc");
+
+                b.HasIndex("DeviceId", "BootId", "EventSequence")
+                    .IsUnique();
+
+                b.ToTable("JobEvent", t =>
+                    {
+                        t.HasCheckConstraint("CK_Event", "\"EventSequence\" >= 0");
+                    });
+            });
+
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.OutboxCommand", b =>
+            {
+                b.Property<Guid>("CommandId")
+                    .HasColumnType("TEXT");
+
+                b.Property<long?>("AcknowledgedUtc")
+                    .HasColumnType("INTEGER");
+
+                b.Property<int>("Attempts")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("CreatedUtc")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("DeviceId")
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("ExpiresUtc")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid?>("JobId")
+                    .HasColumnType("TEXT");
+
+                b.Property<long?>("LastAttemptUtc")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("PayloadJson")
+                    .IsRequired()
+                    .HasMaxLength(32768)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("RejectionReason")
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasMaxLength(32)
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(200)
+                    .HasColumnType("TEXT");
+
+                b.HasKey("CommandId");
 
                 b.HasIndex("DeviceId");
 
-                b.ToTable("DeviceReadings");
+                b.HasIndex("JobId", "DeviceId");
+
+                b.HasIndex("Status", "ExpiresUtc");
+
+                b.ToTable("OutboxCommand", t =>
+                    {
+                        t.HasCheckConstraint("CK_Command", "\"Attempts\" >= 0 AND \"ExpiresUtc\" > \"CreatedUtc\"");
+                    });
             });
 
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.Job", b =>
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.RunStage", b =>
             {
-                b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("DeviceId")
-                    .HasColumnType("INTEGER");
-
-                b.Property<int>("RecipeId")
-                    .HasColumnType("INTEGER");
-
-                b.HasKey("Id");
-
-                b.HasIndex("DeviceId");
-
-                b.HasIndex("RecipeId");
-
-                b.ToTable("Jobs");
-            });
-
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.JobStage", b =>
-            {
-                b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("INTEGER");
-
-                b.Property<DateTime>("EndTime")
+                b.Property<Guid>("Id")
                     .HasColumnType("TEXT");
 
-                b.Property<int>("JobId")
+                b.Property<long>("AccumulatedHoldSeconds")
                     .HasColumnType("INTEGER");
 
-                b.Property<int>("RecipeStepId")
+                b.Property<long?>("CompletedUtc")
                     .HasColumnType("INTEGER");
 
-                b.Property<DateTime>("StartTime")
+                b.Property<Guid>("JobId")
                     .HasColumnType("TEXT");
 
-                b.Property<int>("Status")
+                b.Property<int>("Order")
                     .HasColumnType("INTEGER");
 
-                b.HasKey("Id");
+                b.Property<Guid>("RecipeVersionId")
+                    .HasColumnType("TEXT");
 
-                b.HasIndex("JobId");
-
-                b.HasIndex("RecipeStepId");
-
-                b.ToTable("JobStages");
-            });
-
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.Recipe", b =>
-            {
-                b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("INTEGER");
-
-                b.Property<string>("Name")
+                b.Property<string>("SnapshotJson")
                     .IsRequired()
+                    .HasMaxLength(32768)
                     .HasColumnType("TEXT");
 
-                b.Property<int>("Version")
+                b.Property<Guid>("SourceStepId")
+                    .HasColumnType("TEXT");
+
+                b.Property<long?>("StartedUtc")
                     .HasColumnType("INTEGER");
 
-                b.HasKey("Id");
-
-                b.ToTable("Recipes");
-            });
-
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.RecipeStep", b =>
-            {
-                b.Property<int>("Id")
-                    .ValueGeneratedOnAdd()
-                    .HasColumnType("INTEGER");
-
-                b.Property<string>("Name")
+                b.Property<string>("Status")
                     .IsRequired()
+                    .HasMaxLength(32)
                     .HasColumnType("TEXT");
-
-                b.Property<int?>("RecipeId")
-                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
-                b.HasIndex("RecipeId");
+                b.HasIndex("JobId", "Order")
+                    .IsUnique();
 
-                b.ToTable("RecipeSteps");
+                b.HasIndex("JobId", "RecipeVersionId");
+
+                b.HasIndex("RecipeVersionId", "SourceStepId");
+
+                b.ToTable("RunStage", t =>
+                    {
+                        t.HasCheckConstraint("CK_RunStage", "\"Order\" > 0 AND \"AccumulatedHoldSeconds\" >= 0");
+                    });
             });
 
         modelBuilder.Entity("BrewIoT.Server.Recipes.BeerRecipe", b =>
@@ -708,60 +1064,134 @@ partial class _20261230152714_RecipeVersions
                 b.ToTable("YeastDetail");
             });
 
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.DeviceReading", b =>
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.ActiveDeviceJob", b =>
             {
-                b.HasOne("BrewIoT.Server.Data.Models.Device", "Device")
+                b.HasOne("BrewIoT.Server.Data.Runs.Controller", null)
                     .WithMany()
                     .HasForeignKey("DeviceId")
-                    .OnDelete(DeleteBehavior.Cascade)
+                    .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
 
-                b.Navigation("Device");
+                b.HasOne("BrewIoT.Server.Data.Runs.ControllerJob", null)
+                    .WithMany()
+                    .HasForeignKey("JobId", "DeviceId", "BatchId")
+                    .HasPrincipalKey("Id", "DeviceId", "BatchId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.Job", b =>
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.BatchMeasurement", b =>
             {
-                b.HasOne("BrewIoT.Server.Data.Models.Device", "Device")
+                b.HasOne("BrewIoT.Server.Data.Runs.BrewBatch", null)
+                    .WithMany()
+                    .HasForeignKey("BatchId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.BrewBatch", b =>
+            {
+                b.HasOne("BrewIoT.Server.Recipes.RecipeVersion", null)
+                    .WithMany()
+                    .HasForeignKey("RecipeVersionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.ControllerJob", b =>
+            {
+                b.HasOne("BrewIoT.Server.Data.Runs.BrewBatch", null)
+                    .WithMany()
+                    .HasForeignKey("BatchId", "RecipeVersionId")
+                    .HasPrincipalKey("Id", "RecipeVersionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BrewIoT.Server.Data.Runs.DevicePolicy", null)
+                    .WithMany()
+                    .HasForeignKey("DeviceId", "DevicePolicyRevision")
+                    .HasPrincipalKey("DeviceId", "RevisionNumber")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BrewIoT.Server.Recipes.FermentationProfile", null)
+                    .WithMany()
+                    .HasForeignKey("RecipeVersionId", "ProfileId")
+                    .HasPrincipalKey("RecipeVersionId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.ControllerReading", b =>
+            {
+                b.HasOne("BrewIoT.Server.Data.Runs.Controller", null)
                     .WithMany()
                     .HasForeignKey("DeviceId")
-                    .OnDelete(DeleteBehavior.Cascade)
+                    .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
 
-                b.HasOne("BrewIoT.Server.Data.Models.Recipe", "Recipe")
+                b.HasOne("BrewIoT.Server.Data.Runs.ControllerJob", null)
                     .WithMany()
-                    .HasForeignKey("RecipeId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
+                    .HasForeignKey("JobId", "DeviceId")
+                    .HasPrincipalKey("Id", "DeviceId")
+                    .OnDelete(DeleteBehavior.Restrict);
 
-                b.Navigation("Device");
-
-                b.Navigation("Recipe");
+                b.HasOne("BrewIoT.Server.Data.Runs.RunStage", null)
+                    .WithMany()
+                    .HasForeignKey("JobId", "StageId")
+                    .HasPrincipalKey("JobId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.JobStage", b =>
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.DevicePolicy", b =>
             {
-                b.HasOne("BrewIoT.Server.Data.Models.Job", "Job")
+                b.HasOne("BrewIoT.Server.Data.Runs.Controller", null)
                     .WithMany()
-                    .HasForeignKey("JobId")
-                    .OnDelete(DeleteBehavior.Cascade)
+                    .HasForeignKey("DeviceId")
+                    .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
-
-                b.HasOne("BrewIoT.Server.Data.Models.RecipeStep", "RecipeStep")
-                    .WithMany()
-                    .HasForeignKey("RecipeStepId")
-                    .OnDelete(DeleteBehavior.Cascade)
-                    .IsRequired();
-
-                b.Navigation("Job");
-
-                b.Navigation("RecipeStep");
             });
 
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.RecipeStep", b =>
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.JobEvent", b =>
             {
-                b.HasOne("BrewIoT.Server.Data.Models.Recipe", null)
-                    .WithMany("Steps")
-                    .HasForeignKey("RecipeId");
+                b.HasOne("BrewIoT.Server.Data.Runs.ControllerJob", null)
+                    .WithMany()
+                    .HasForeignKey("JobId", "DeviceId")
+                    .HasPrincipalKey("Id", "DeviceId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.OutboxCommand", b =>
+            {
+                b.HasOne("BrewIoT.Server.Data.Runs.Controller", null)
+                    .WithMany()
+                    .HasForeignKey("DeviceId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BrewIoT.Server.Data.Runs.ControllerJob", null)
+                    .WithMany()
+                    .HasForeignKey("JobId", "DeviceId")
+                    .HasPrincipalKey("Id", "DeviceId")
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.RunStage", b =>
+            {
+                b.HasOne("BrewIoT.Server.Data.Runs.ControllerJob", null)
+                    .WithMany()
+                    .HasForeignKey("JobId", "RecipeVersionId")
+                    .HasPrincipalKey("Id", "RecipeVersionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
+
+                b.HasOne("BrewIoT.Server.Recipes.FermentationStep", null)
+                    .WithMany()
+                    .HasForeignKey("RecipeVersionId", "SourceStepId")
+                    .HasPrincipalKey("RecipeVersionId", "Id")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("BrewIoT.Server.Recipes.FermentableDetail", b =>
@@ -889,11 +1319,6 @@ partial class _20261230152714_RecipeVersions
                     .HasForeignKey("BrewIoT.Server.Recipes.YeastDetail", "IngredientId")
                     .OnDelete(DeleteBehavior.Restrict)
                     .IsRequired();
-            });
-
-        modelBuilder.Entity("BrewIoT.Server.Data.Models.Recipe", b =>
-            {
-                b.Navigation("Steps");
             });
 
         modelBuilder.Entity("BrewIoT.Server.Recipes.FermentationProfile", b =>

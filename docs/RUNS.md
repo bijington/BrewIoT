@@ -1,6 +1,6 @@
 # Device, batch and job persistence (BIOT-008)
 
-Implemented on M2 from `e63992de14ed019c5facf44a280ba3ed0066637a`. Both providers add UUID-based tables alongside the legacy integer tables. The [recipe migration and test instructions](RECIPES.md) apply to these tables too.
+Implemented on M2 from `e63992de14ed019c5facf44a280ba3ed0066637a`. Both providers use UUID-based tables. The [recipe migration and test instructions](RECIPES.md) apply to these tables too.
 
 ## Write path
 

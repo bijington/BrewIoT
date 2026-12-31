@@ -8,9 +8,7 @@ using System.Threading.Tasks;
 using Meadow.Foundation.Controllers.Pid;
 using Meadow.Hardware;
 using System;
-//using BrewIoT.Device.Api;
 using BrewIoT.Device.Meadow.Sensors;
-//using BrewIoT.Shared.Models;
 
 namespace BrewIoT.Device.Meadow.Controllers;
 
@@ -33,7 +31,6 @@ public class TemperatureController : IController
         OutputTuningInformation = true
     };
     private double actualPowerLevel;
-    private int deviceId;
 
     public static double LiquidTemperature { get; private set; } = double.NaN;
 
@@ -47,7 +44,6 @@ public class TemperatureController : IController
     {
         bool.TryParse(settings["Temperature.IsSimulated"], out var isSimulated);
         
-        int.TryParse(settings["Device.Id"], out this.deviceId);
 
         if (isSimulated)
         {
@@ -118,7 +114,6 @@ public class TemperatureController : IController
 
     public void Write()
     {
-        ReportReadings();
 
         if (LiquidTemperature < TargetTemperature)
         {
@@ -147,18 +142,5 @@ public class TemperatureController : IController
         softPwmPort.DutyCycle = powerLevel;
 
         Resolver.Log.Info($"Relay power: {powerLevel} for {softPwmPort.Pin.Name} Target: {TargetTemperature} Liquid: {LiquidTemperature} Ambient: {AmbientTemperature}");
-    }
-
-    private void ReportReadings()
-    {
-        // _ = DeviceApiService.ReportReadings(
-        //     this.deviceId,
-        //     new DeviceReading
-        //     {
-        //         LiquidTemperature = LiquidTemperature,
-        //         AmbientTemperature = AmbientTemperature,
-        //         TargetTemperature = TargetTemperature,
-        //         Timestamp = DateTime.UtcNow
-        //     });
     }
 }

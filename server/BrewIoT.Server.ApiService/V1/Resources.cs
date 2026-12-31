@@ -83,7 +83,7 @@ internal static partial class OperatorApi
     }
 
     // BIOT-020 will require authenticated fresh controller state before recording start intent.
-    static async Task<IResult> CheckStart(StartRequest input, BrewContext db, CancellationToken ct)
+    static async Task<IResult> CheckStart(BrewIoT.Shared.Models.Http.V1.StartJobRequest input, BrewContext db, CancellationToken ct)
     {
         var batch = await db.Set<BrewBatch>().FindAsync([input.BatchId], ct);
         if (batch == null || batch.Status is BatchStatus.Archived or BatchStatus.Completed ||

@@ -83,12 +83,7 @@ public partial class BrewContext
         model.Entity<OtherIngredientDetail>().HasKey("IngredientId");
 
         ConfigureRuns(model);
-        var mapping = model.Entity<Legacy.LegacyMapping>();
-        mapping.HasKey(m => new { m.SourceTable, m.SourceId });
-        mapping.Property(m => m.SourceTable).HasMaxLength(32);
-        mapping.HasIndex(m => m.TargetId).IsUnique();
-        foreach (var entity in model.Model.GetEntityTypes().Where(e =>
-            e.ClrType.Namespace == typeof(BeerRecipe).Namespace || e.ClrType.Namespace == typeof(Runs.ControllerJob).Namespace))
+        foreach (var entity in model.Model.GetEntityTypes())
         {
             foreach (var property in entity.GetProperties())
             {

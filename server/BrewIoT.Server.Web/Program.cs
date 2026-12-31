@@ -1,4 +1,4 @@
-using BrewIoT.Server.Web;
+using BrewIoT.Shared.Models.V1;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -8,15 +8,21 @@ builder.AddServiceDefaults();
 // Add services to the container.
 builder.Services.AddRazorPages();
 
-builder.Services.AddHttpClient<BrewIoT.Shared.Models.V1.OperatorClient>(client =>
-    client.BaseAddress = new("https+http://apiservice"));
-
-builder.Services.AddHttpClient<DeviceApiClient>(client =>
-    {
-        // This URL uses "https+http://" to indicate HTTPS is preferred over HTTP.
-        // Learn more about service discovery scheme resolution at https://aka.ms/dotnet/sdschemes.
-        client.BaseAddress = new("https+http://apiservice");
-    });
+builder.Services.AddDistributedMemoryCache();
+builder.Services.AddSession(options =>
+{
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+});
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddHttpClient<OperatorClient>((services, client) =>
+{
+    client.BaseAddress = new("https://apiservice");
+    client.Timeout = TimeSpan.FromSeconds(15);
+    var session = services.GetRequiredService<IHttpContextAccessor>().HttpContext?.Session;
+    if (session?.GetString("token") is string token)
+        client.DefaultRequestHeaders.Authorization = new("Bearer", token);
+});
 
 var app = builder.Build();
 
@@ -31,6 +37,7 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.UseRouting();
+app.UseSession();
 
 app.UseAuthorization();
 
