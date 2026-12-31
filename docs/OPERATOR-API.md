@@ -29,14 +29,26 @@ Both roles can read. Writes require Operator. Lists take offset (default 0), lim
 | GET, POST /devices | List or register a controller with unconfirmed Pause policy |
 | GET, PUT, DELETE /devices/{id} | Read, rename or archive |
 | GET, PUT /devices/{id}/policy | Latest request and last acknowledged revision, or request a new revision. Applied state requires a fresh controller report. |
-| POST /jobs | Reject invalid requests and block starts pending verified device state in BIOT-020. Never queues commands. |
+| POST /jobs | Submit deviceId and batchId. Returns 202, a job DTO and its Location. |
+| GET /jobs/{id} | Read requested and reported state, ordered stages, latest command decision and UTC timestamps. |
+| POST /jobs/{id}/pause or /resume | Request a transition for the live running or paused job. |
+| POST /jobs/{id}/cancel | Cancel an unsent start or request cancellation of a possibly dispatched job. |
+| POST /jobs/{id}/reset-fault | Acknowledge this specific faulted job and request local recovery checks. |
 
 See [policy delivery and timeout limits](DEVICE-MQTT.md#offline-behaviour--biot-019) for interpreting pending, acknowledged and installed revisions.
 
 Supply the current concurrencyToken on recipe and policy mutations. Batch and device edits take version, including zero for a new record. DELETE takes version in the query string. Refresh on 409. Bad JSON returns 400, missing credentials 401, insufficient role 403, missing reads 404 and invalid values 422. Publication alone never makes a batch executable.
 
+## Job execution · BIOT-020
+
+Starting checkout `73c84e5` on M4. Use the shared OperatorClient with a published version, open batch and configured simulator. POST the start only after operator confirmation. The API checks the current broker session and state, device identity, protocol, acknowledged and installed policy, actuator capabilities and every stage target. The controller independently enforces its own limits. A completed or cancelled job ID may still appear on an available controller. A faulted controller requires recovery.
+
+Control POSTs take no body and return 202. Follow Location or call JobAsync. A queued request can still be rejected or expire. Use latestCommand for delivery and acceptedUtc for start confirmation. Use reportedState for physical progress and the live device snapshot for freshness and stagePhase. Job stage timestamps and hold counts represent observations. If intermediate reports are missing, a later stage establishes completion of prior stages at the time of observation. The event and reading endpoints retain the underlying history.
+
+A cancel before any dispatch reservation closes the intent with terminalReason `cancelledBeforeDispatch` and no reported execution. Otherwise the lease stays held pending matching terminal state, including during outages. See [dispatch](DISPATCH.md). After a reboot a suspended job requires explicit resume. Fault reset never resumes the prior job. Check the new idle snapshot before submitting another start.
+
 ## Verification
 
-Build BrewIoT.Server.slnf, run both test projects and follow [database smoke instructions](DATABASE.md) on temporary SQLite and disposable PostgreSQL. Smoke tests use ephemeral role tokens. They verify access control, draft preservation, remapped links, stale and archived edits, policy intent and blocked job requests.
+Build BrewIoT.Server.slnf, run both test projects and follow [database smoke instructions](DATABASE.md) on temporary SQLite and disposable PostgreSQL. Smoke tests use ephemeral role tokens. They verify access control, draft preservation, remapped links, stale and archived edits, policy intent and blocked offline jobs. Run the [Aspire smoke workflow](ASPIRE.md) for live authenticated dispatch with a simulated controller.
 
 See [monitoring](MONITORING.md#read-contract) for the v1 snapshot, history and SignalR contracts.

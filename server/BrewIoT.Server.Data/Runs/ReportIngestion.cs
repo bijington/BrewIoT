@@ -23,7 +23,7 @@ public sealed partial class DispatchStore
         try
         {
             var (committed, command) = await ApplyAsync(connection, report, ct);
-            if (command != null) await publish(command, command is ConfigurePolicyCommand ? null : (report as DeviceState)?.JobId, ct);
+            if (command != null) await publish(command, (command as ControlCommand)?.JobId, ct);
             return committed;
         }
         finally
@@ -153,6 +153,8 @@ public sealed partial class DispatchStore
     static async Task<IDeviceCommand?> ReconcileAsync(BrewContext db, DeviceState state, DateTimeOffset now, CancellationToken ct)
     {
         var lease = await db.Set<ActiveDeviceJob>().FindAsync([state.DeviceId], ct);
+        if (lease == null && state.Status == "faulted" && state.JobId != null)
+            return await ReserveControlAsync(db, state, now, "resetFault", ct);
         if (lease == null) return await ReservePolicyAsync(db, state, now, ct);
         var job = await db.Set<ControllerJob>().SingleAsync(j => j.Id == lease.JobId, ct);
         if (state.Timestamp < job.CreatedUtc) return null;
@@ -166,16 +168,41 @@ public sealed partial class DispatchStore
                 requested = RequestedState.Closed;
                 db.Remove(lease);
             }
-            else if (requested is RequestedState.DispatchPending or RequestedState.DispatchUncertain)
+            else if (requested is RequestedState.DispatchPending or RequestedState.DispatchUncertain ||
+                requested == RequestedState.PausePending && status == ReportedState.Paused ||
+                requested == RequestedState.ResumePending && status == ReportedState.Running)
                 requested = RequestedState.Running;
             await db.Set<OutboxCommand>().Where(c => c.JobId == job.Id && c.AcknowledgedUtc == null &&
-                (terminal || c.Type == "startJob")).ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, CommandStatus.Closed), ct);
+                (terminal || c.Type == "startJob" || status == ReportedState.Paused && c.Type == "pauseJob" ||
+                 status == ReportedState.Running && c.Type == "resumeJob")).ExecuteUpdateAsync(s => s.SetProperty(c => c.Status, CommandStatus.Closed), ct);
             db.Entry(job).CurrentValues.SetValues(job with
             {
                 RequestedState = requested, ReportedState = status, ConcurrencyToken = Guid.NewGuid(),
                 StartedUtc = job.StartedUtc ?? (status == ReportedState.Running ? state.Timestamp : null),
                 FinishedUtc = terminal ? state.Timestamp : null
             });
+            if (state.StageId is Guid stageId)
+            {
+                var stage = await db.Set<RunStage>().SingleAsync(s => s.Id == stageId, ct);
+                var progress = status switch
+                {
+                    ReportedState.Completed => StageStatus.Completed,
+                    ReportedState.Cancelled => StageStatus.Cancelled,
+                    ReportedState.Faulted => StageStatus.Faulted,
+                    ReportedState.Paused => StageStatus.Paused,
+                    ReportedState.Starting => StageStatus.Pending,
+                    _ => state.StagePhase == "holding" ? StageStatus.Holding : StageStatus.ReachingTarget
+                };
+                db.Entry(stage).CurrentValues.SetValues(stage with
+                {
+                    Status = progress, StartedUtc = stage.StartedUtc ?? state.Timestamp,
+                    AccumulatedHoldSeconds = state.AccumulatedHoldSeconds,
+                    CompletedUtc = terminal ? state.Timestamp : null
+                });
+                await db.Set<RunStage>().Where(s => s.JobId == job.Id && s.Order < stage.Order &&
+                    s.Status != StageStatus.Completed).ExecuteUpdateAsync(u => u.SetProperty(s => s.Status, StageStatus.Completed)
+                        .SetProperty(s => s.CompletedUtc, state.Timestamp), ct);
+            }
             if (terminal) return null;
         }
         return await ReserveAsync(db, job, state, now, ct);

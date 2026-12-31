@@ -1,6 +1,6 @@
 # Local Aspire stack
 
-BIOT-011 starts at `d499e531a2d410eee05a2ddb62c8f5fd3e3ce4ec` on the stacked M3 branch. This is a development host for the API, database, website and authenticated broker. The smoke harness dispatches a test job to a simulated peer. HTTP job starts remain disabled.
+BIOT-011 starts at `d499e531a2d410eee05a2ddb62c8f5fd3e3ce4ec` on the stacked M3 branch. This is a development host for the API, database, website and authenticated broker. The smoke harness dispatches a test job to a simulated peer and exercises the [job API](OPERATOR-API.md#job-execution--biot-020) against a separate simulator. It passes ephemeral reader and operator tokens through the secret monitor-reader and job-operator parameters. The test clock advances four times faster for the plant and regulator while MQTT timestamps use real UTC. The harness covers two-stage completion, an independent draft edit, pause, resume, file checkpoint restart, cancellation, simulated sensor failure and reset. All device I/O is virtual.
 
 ## Start
 

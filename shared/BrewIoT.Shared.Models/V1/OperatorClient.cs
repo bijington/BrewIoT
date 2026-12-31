@@ -47,7 +47,7 @@ public sealed class OperatorClient(HttpClient http)
         Send(HttpMethod.Post, $"versions/{id}/duplicate", input, Json.CopyRequest, Json.VersionDto, ct);
 
     public Task ArchiveRecipeAsync(Guid id, RevisionRequest input, CancellationToken ct = default) =>
-        Archive(HttpMethod.Post, $"versions/{id}/archive", JsonContent.Create(input, Json.RevisionRequest), ct);
+        SendEmpty(HttpMethod.Post, $"versions/{id}/archive", JsonContent.Create(input, Json.RevisionRequest), ct);
 
     public Task<BatchDto[]> BatchesAsync(int offset = 0, int limit = 25, CancellationToken ct = default) =>
         Get($"batches?offset={offset}&limit={limit}", Json.BatchDtoArray, ct);
@@ -61,7 +61,7 @@ public sealed class OperatorClient(HttpClient http)
         Send(HttpMethod.Put, $"batches/{id}", input, Json.BatchEdit, Json.BatchDto, ct);
 
     public Task ArchiveBatchAsync(Guid id, long version, CancellationToken ct = default) =>
-        Archive(HttpMethod.Delete, $"batches/{id}?version={version}", null, ct);
+        SendEmpty(HttpMethod.Delete, $"batches/{id}?version={version}", null, ct);
 
     public Task<DeviceDto[]> DevicesAsync(int offset = 0, int limit = 25, CancellationToken ct = default) =>
         Get($"devices?offset={offset}&limit={limit}", Json.DeviceDtoArray, ct);
@@ -92,13 +92,30 @@ public sealed class OperatorClient(HttpClient http)
         Send(HttpMethod.Put, $"devices/{id}", input, Json.DeviceEdit, Json.DeviceDto, ct);
 
     public Task ArchiveDeviceAsync(Guid id, long version, CancellationToken ct = default) =>
-        Archive(HttpMethod.Delete, $"devices/{id}?version={version}", null, ct);
+        SendEmpty(HttpMethod.Delete, $"devices/{id}?version={version}", null, ct);
 
     public Task<PolicyDto> PolicyAsync(Guid id, CancellationToken ct = default) =>
         Get($"devices/{id}/policy", Json.PolicyDto, ct);
 
     public Task<PolicyDto> RequestPolicyAsync(Guid id, PolicyEdit input, CancellationToken ct = default) =>
         Send(HttpMethod.Put, $"devices/{id}/policy", input, Json.PolicyEdit, Json.PolicyDto, ct);
+
+    public Task<JobDto> StartAsync(StartRequest input, CancellationToken ct = default) =>
+        Send(HttpMethod.Post, "jobs", input, Json.StartRequest, Json.JobDto, ct);
+
+    public Task<JobDto> JobAsync(Guid id, CancellationToken ct = default) => Get($"jobs/{id}", Json.JobDto, ct);
+
+    public Task PauseAsync(Guid id, CancellationToken ct = default) =>
+        SendEmpty(HttpMethod.Post, $"jobs/{id}/pause", null, ct);
+
+    public Task ResumeAsync(Guid id, CancellationToken ct = default) =>
+        SendEmpty(HttpMethod.Post, $"jobs/{id}/resume", null, ct);
+
+    public Task CancelAsync(Guid id, CancellationToken ct = default) =>
+        SendEmpty(HttpMethod.Post, $"jobs/{id}/cancel", null, ct);
+
+    public Task ResetFaultAsync(Guid id, CancellationToken ct = default) =>
+        SendEmpty(HttpMethod.Post, $"jobs/{id}/reset-fault", null, ct);
 
     async Task<T> Get<T>(string path, JsonTypeInfo<T> type, CancellationToken ct) =>
         await http.GetFromJsonAsync("api/v1/" + path, type, ct) ?? throw new JsonException("Empty response.");
@@ -112,7 +129,7 @@ public sealed class OperatorClient(HttpClient http)
         return await response.Content.ReadFromJsonAsync(output, ct) ?? throw new JsonException("Empty response.");
     }
 
-    async Task Archive(HttpMethod method, string path, HttpContent? data, CancellationToken ct)
+    async Task SendEmpty(HttpMethod method, string path, HttpContent? data, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(method, "api/v1/" + path) { Content = data };
         using var response = await http.SendAsync(request, ct);

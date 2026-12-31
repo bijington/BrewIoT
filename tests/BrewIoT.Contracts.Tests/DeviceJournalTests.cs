@@ -158,6 +158,41 @@ public sealed class DeviceJournalTests
         Assert.Empty(runner.RecentOutcomes());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ResetAfterRebootRequiresRecoveredSensorAndCannotOverrideStop(bool localStop)
+    {
+        var plant = new ThermalPlant(clock);
+        var controller = new LocalController(clock, plant, plant, new HysteresisRegulator(0.2),
+            new SimulatedWatchdog(clock), new ControlLimits(-5, 40, TimeSpan.FromSeconds(30),
+                TimeSpan.FromSeconds(20), default, default, 1, 1));
+        var command = Start();
+        await using (var first = await ProfileRunner.OpenAsync(id, 1, controller, store))
+        {
+            Assert.True(await first.StartAsync(command));
+            if (localStop) controller.Stop();
+            else plant.Failure = SensorFailure.Missing;
+            first.Tick();
+            Assert.Equal(JobPhase.Faulted, first.Status.Phase);
+        }
+        var sensor = new ThermalPlant(clock) { Failure = SensorFailure.Missing };
+        await using var runner = await Open(sensor: sensor);
+        Assert.NotEqual(0, runner.Snapshot().FaultFlags);
+        await Assert.ThrowsAsync<JsonException>(() =>
+            runner.DispatchAsync(MqttWire.Encode(Control("resetFault", Guid.NewGuid()))));
+        var bad = MqttWire.Encode(Control("resetFault", command.JobId));
+        Assert.False((await runner.DispatchAsync(bad))!.Accepted);
+        sensor.Failure = SensorFailure.None;
+        Assert.False((await runner.DispatchAsync(bad))!.Accepted);
+        var reset = MqttWire.Encode(Control("resetFault", command.JobId));
+        var result = await runner.DispatchAsync(reset);
+        Assert.Equal(!localStop, result!.Accepted);
+        Assert.Equal(result, await runner.DispatchAsync(reset));
+        Assert.Equal(localStop ? JobPhase.Faulted : JobPhase.Idle, runner.Status.Phase);
+        Assert.Equal(0, sensor.Demand.SignedFraction);
+    }
+
     [Fact]
     public async Task LostAckAndRebootReplayOriginalWithoutRestart()
     {

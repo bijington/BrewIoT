@@ -21,6 +21,9 @@ var apiService = builder.AddDotnetProject("apiservice", "../BrewIoT.Server.ApiSe
 if (builder.Configuration["Parameters:monitor-reader"] != null)
     apiService.WithEnvironment("Authentication__ReaderToken", builder.AddParameter("monitor-reader", secret: true));
 
+if (builder.Configuration["Parameters:job-operator"] != null)
+    apiService.WithEnvironment("Authentication__OperatorToken", builder.AddParameter("job-operator", secret: true));
+
 // Optional isolated smoke receiver. Keep normal metrics on Aspire's configured OTLP endpoint.
 if (ushort.TryParse(builder.Configuration["Smoke:MetricsPort"], out var port) && port > 0)
     apiService.WithEnvironment("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "http://127.0.0.1:" + port + "/v1/metrics")

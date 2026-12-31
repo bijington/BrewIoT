@@ -106,9 +106,9 @@ public static class MqttWire
         return message switch
         {
             StartJobCommand => Channel.Command, // StartJobWire validates the step graph.
-            ControlCommand c when c.Type is "pauseJob" or "resumeJob" or "cancelJob" &&
+            ControlCommand c when c.Type is "pauseJob" or "resumeJob" or "cancelJob" or "resetFault" &&
                 c.JobId is Guid job && job != Guid.Empty => Channel.Command,
-            ControlCommand c when c.Type is "resetFault" or "requestState" && c.JobId == null => Channel.Command,
+            ControlCommand c when c.Type == "requestState" && c.JobId == null => Channel.Command,
             ConfigurePolicyCommand p when p.Type == "configurePolicy" && p.RevisionNumber > 0 &&
                 ValidPolicy(p.LossMode, p.LossTimeoutSeconds, p.ContinueMaxOfflineSeconds)
                 => Channel.Command,
@@ -117,7 +117,9 @@ public static class MqttWire
                 c.MinimumC < c.MaximumC && c.MinimumC >= -273.15m => Channel.Capabilities,
             DeviceState s when s.BootId != Guid.Empty && s.EventId != Guid.Empty && s.Sequence >= 0 &&
                 References(s.JobId, s.StageId) && s.PolicyRevision is null or > 0 &&
-                s.AccumulatedHoldSeconds >= 0 && s.FaultFlags >= 0 && s.Status switch
+                s.AccumulatedHoldSeconds >= 0 && s.FaultFlags >= 0 &&
+                (s.StagePhase == null || s.Status == "running" && s.StagePhase is "holding" or "reaching") &&
+                s.Status switch
                 {
                     "idle" => s.JobId == null,
                     "starting" or "running" or "paused" or "completed" or "cancelled" => s.JobId != null,

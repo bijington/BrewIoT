@@ -24,6 +24,14 @@ public sealed record DeviceDto(Guid Id, string Name, string Platform, string Fir
 public sealed record PolicyEdit(Guid ConcurrencyToken, string LossMode, long LossTimeoutSeconds, long? ContinueMaxOfflineSeconds);
 public sealed record PolicyDto(Guid DeviceId, int RevisionNumber, string LossMode, long LossTimeoutSeconds,
     long? ContinueMaxOfflineSeconds, int? LastAcknowledgedRevision, DateTimeOffset? AcknowledgedUtc, Guid ConcurrencyToken);
+public sealed record JobDto(Guid Id, Guid BatchId, Guid RecipeVersionId, Guid DeviceId, int PolicyRevision,
+    string RequestedState, string? ReportedState, DateTimeOffset CreatedUtc, DateTimeOffset? AcceptedUtc,
+    DateTimeOffset? StartedUtc, DateTimeOffset? FinishedUtc, string? TerminalReason,
+    JobStageDto[] Stages, JobCommandDto? LatestCommand);
+public sealed record JobStageDto(Guid Id, int Order, Guid SourceStepId, string Status,
+    DateTimeOffset? StartedUtc, DateTimeOffset? CompletedUtc, long AccumulatedHoldSeconds);
+public sealed record JobCommandDto(Guid CommandId, string Type, string Status, DateTimeOffset? AcknowledgedUtc,
+    string? RejectionReason);
 public sealed record StartRequest(Guid DeviceId, Guid BatchId);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -47,6 +55,7 @@ public sealed record StartRequest(Guid DeviceId, Guid BatchId);
 [JsonSerializable(typeof(PolicyEdit))]
 [JsonSerializable(typeof(PolicyDto))]
 [JsonSerializable(typeof(StartRequest))]
+[JsonSerializable(typeof(JobDto))]
 [JsonSerializable(typeof(DeviceSnapshot))]
 [JsonSerializable(typeof(SampleDto[]))]
 [JsonSerializable(typeof(ReadingBucket[]))]

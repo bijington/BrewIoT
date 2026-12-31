@@ -150,18 +150,31 @@ public sealed class BrokerTests
             "Simulator", "1.0", TimeProvider.System, TimeSpan.FromSeconds(1));
     }
 
+    // Speed up the plant and stage timers while preserving real command expiry and report timestamps.
+    sealed class LiveClock(SimulationClock simulation) : IClock
+    {
+        public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
+        public TimeSpan MonotonicElapsed => simulation.MonotonicElapsed;
+    }
+
     [LiveFact("simulator")]
     public async Task SimulatorPublishesReports()
     {
         var stop = Environment.GetEnvironmentVariable("BREWIOT_MQTT_STOP")!;
+        await SimulateBoot(stop, true);
+        if (File.Exists(stop + ".restart")) await SimulateBoot(stop, false);
+    }
+
+    static async Task SimulateBoot(string stop, bool first)
+    {
         var id = Device(2);
         var clock = new SimulationClock(DateTimeOffset.UtcNow);
         var elapsed = System.Diagnostics.Stopwatch.StartNew();
         var plant = new ThermalPlant(clock);
-        var controller = new LocalController(clock, plant, plant, new HysteresisRegulator(0.2),
+        var controller = new LocalController(new LiveClock(clock), plant, plant, new HysteresisRegulator(0.2),
             new SimulatedWatchdog(clock),
             new ControlLimits(-5, 40, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(20), default, default, 1, 1));
-        await using var runner = await ProfileRunner.OpenConnectedAsync(id, controller, new MemoryStateStore());
+        await using var runner = await ProfileRunner.OpenConnectedAsync(id, controller, new FileStateStore(stop + ".checkpoint"));
         await Assert.ThrowsAsync<AuthenticationException>(() => Connection(runner, Device(1)).RunAsync(default));
         var link = Connection(runner, id);
         using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
@@ -172,11 +185,13 @@ public sealed class BrokerTests
             do
             {
                 if (session.IsCompleted) throw new IOException("Device exited early.");
-                clock.Advance(elapsed.Elapsed - clock.MonotonicElapsed);
+                clock.Advance(elapsed.Elapsed * 4 - clock.MonotonicElapsed);
+                plant.Failure = File.Exists(stop + ".fault") ? SensorFailure.Missing : SensorFailure.None;
                 runner.Tick();
-                plant.TryReadLatest(out var reading);
-                link.Offer(runner.Reading(decimal.Round((decimal)reading.Celsius, 3), 21));
-            } while (!File.Exists(stop) && await timer.WaitForNextTickAsync(deadline.Token));
+                var valid = plant.TryReadLatest(out var reading);
+                link.Offer(runner.Reading(valid ? decimal.Round((decimal)reading.Celsius, 3) : null, 21));
+            } while (!File.Exists(stop) && !(first && File.Exists(stop + ".restart")) &&
+                await timer.WaitForNextTickAsync(deadline.Token));
         }
         finally
         {

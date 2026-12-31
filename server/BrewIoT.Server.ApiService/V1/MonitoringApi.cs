@@ -91,7 +91,7 @@ internal sealed class Snapshots(IDbContextFactory<BrewContext> factory, TimeProv
             var state = (DeviceState)MqttWire.ReadReport(Channel.State, Topics.For(id, Channel.State), 1, false,
                 Encoding.UTF8.GetBytes(json));
             report = new(state.BootId, state.Sequence, state.Timestamp, state.Status, state.JobId, state.StageId,
-                state.AccumulatedHoldSeconds, state.FaultFlags, state.PolicyRevision);
+                state.AccumulatedHoldSeconds, state.FaultFlags, state.PolicyRevision, state.StagePhase);
         }
         return new(id, online, row.LastSeenUtc, row.Job, row.Intent?.ToString(), report,
             latest == null ? null : OperatorApi.Sample(latest));

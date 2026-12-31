@@ -196,7 +196,7 @@ public partial class RecipeTests
         for (var i = 0; i < 5; i++)
         {
             await Receive(reconnect with { Timestamp = clock.Time, Sequence = i + 1 });
-            await Receive(State(10 + i));
+            await Receive(State(10 + i, "cancelled"));
             clock.Time = clock.Time.AddSeconds(11);
             await store.SweepAsync(default);
         }

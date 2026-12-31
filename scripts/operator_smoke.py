@@ -5,7 +5,7 @@ import urllib.request
 import uuid
 
 
-def verify(base, operator, reader):
+def requests(base, operator):
     def call(method, path, data=None, status=200, token=operator):
         headers = {"Content-Type": "application/json"}
         if token:
@@ -22,6 +22,12 @@ def verify(base, operator, reader):
             if response.status != status:
                 raise AssertionError(f"{method} {path} expected {status}, got {response.status}: {body[:300]}")
             return json.loads(body) if body and status < 400 else None
+
+    return call
+
+
+def verify(base, operator, reader):
+    call = requests(base, operator)
 
     def token_of(value):
         return {"concurrencyToken": value["concurrencyToken"]}

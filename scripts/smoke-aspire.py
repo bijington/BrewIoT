@@ -2,6 +2,7 @@
 import json
 from contextlib import contextmanager
 import secrets
+import operator_smoke
 from monitor_smoke import Monitor, metric_receiver
 import os
 from pathlib import Path
@@ -107,6 +108,7 @@ def reject_anonymous(broker, ca):
 
 
 reader = secrets.token_hex(32)
+operator = secrets.token_hex(32)
 device_ids = ",".join(str(uuid.uuid4()) for _ in range(4))
 contracts = project.parents[1] / "tests/BrewIoT.Contracts.Tests"
 
@@ -124,6 +126,67 @@ def check_wire(phase, broker, root):
         outcomes = [row.get("outcome") for row in xml.parse(report).iterfind(".//{*}UnitTestResult")]
     if outcomes != ["Passed"]:
         raise RuntimeError(f"MQTT {phase} contract test did not execute")
+
+
+def verify_jobs(api, device, folder):
+    call = operator_smoke.requests(api, operator)
+    step = dict(order=1, name="Primary", phase="fermentation", targetC=19, toleranceC=2,
+                controlMode="auto", timingMode="fromStageStart", durationSeconds=40, stabilisationSeconds=0)
+    profile = dict(name="Two stages", steps=[step, dict(step, order=2, name="Rest", targetC=20, durationSeconds=12)])
+    draft = call("POST", "recipes", dict(name="Job smoke", profile=profile), 201)
+    path = "versions/" + draft["id"]
+    token = call("POST", path + "/publish", dict(concurrencyToken=draft["concurrencyToken"]))
+
+    def start():
+        batch = call("POST", "batches", dict(recipeVersionId=draft["id"], batchName="Run"), 201)
+        request = dict(deviceId=device, batchId=batch["id"])
+        call("POST", "jobs", request, 403, reader)
+        job = call("POST", "jobs", request, 202)
+        call("POST", "jobs", request, 409)
+        url = "jobs/" + job["id"]
+        wait_for(lambda: call("GET", url).get("reportedState") == "running", "running simulator", 20)
+        assert call("GET", url, token=reader)["acceptedUtc"]
+        assert call("GET", "devices/" + device + "/snapshot")["report"]["stagePhase"] == "holding"
+        return url
+
+    url = start()
+    call("POST", url + "/pause", status=403, token=reader)
+    call("POST", url + "/pause", status=202)
+    wait_for(lambda: call("GET", url)["reportedState"] == "paused", "pause", 15)
+    new = call("POST", path + "/draft", dict(token, name="Later"), 201)
+    changed = new["content"]["profile"]
+    changed["steps"][0]["targetC"] = 25
+    call("PUT", "versions/" + new["id"] + "/profile",
+         dict(concurrencyToken=new["concurrencyToken"], profile=changed))
+    call("POST", url + "/resume", status=202)
+    wait_for(lambda: call("GET", url)["reportedState"] == "completed", "multi-stage completion", 35)
+    job = call("GET", url)
+    assert job["recipeVersionId"] == draft["id"] and job["finishedUtc"]
+    assert [stage["status"] for stage in job["stages"]] == ["completed", "completed"]
+    assert {"paused", "holding", "completed"} <= {e["eventType"] for e in call("GET", url + "/events")}
+    assert call("GET", "devices/" + device + "/snapshot")["latest"]["jobId"] == job["id"]
+
+    url = start()
+    before = call("GET", "devices/" + device + "/snapshot")["report"]
+    (folder / "stop-simulator.restart").touch()
+    wait_for(lambda: call("GET", url)["reportedState"] == "paused", "restart recovery", 20)
+    after = call("GET", "devices/" + device + "/snapshot")["report"]
+    assert after["bootId"] != before["bootId"] and after["jobId"] == before["jobId"]
+    call("POST", url + "/resume", status=202)
+    wait_for(lambda: call("GET", url)["reportedState"] == "running", "explicit recovery", 15)
+    call("POST", url + "/cancel", status=202)
+    wait_for(lambda: call("GET", url)["reportedState"] == "cancelled", "cancel", 15)
+    url = start()
+    marker = folder / "stop-simulator.fault"
+    marker.touch()
+    wait_for(lambda: call("GET", url)["reportedState"] == "faulted", "fault", 15)
+    call("POST", url + "/reset-fault", status=202)
+    wait_for(lambda: call("GET", url)["latestCommand"]["status"] == "rejected", "unsafe reset rejected", 15)
+    marker.unlink()
+    call("POST", url + "/reset-fault", status=202)
+    wait_for(lambda: call("GET", "devices/" + device + "/snapshot")["report"]["status"] == "idle", "reset", 15)
+    assert call("GET", url)["reportedState"] == "faulted"
+    print("Authenticated simulated jobs, edit isolation, controls and fault recovery passed", flush=True)
 
 
 @contextmanager
@@ -204,7 +267,7 @@ def check_stack(folder):
                 if name not in data.namelist():
                     return False
                 content = data.read(name).decode().lower()
-                if reader in content:
+                if reader in content or operator in content:
                     raise RuntimeError("Reader credential appeared in diagnostics")
                 if not all(value in content for value in (command, running["activeJobId"], running["deviceId"])):
                     return False
@@ -230,6 +293,8 @@ def check_stack(folder):
                                                  (snapshot["deviceId"].upper(),)).fetchone()[0])
         assert capabilities["platform"] == "Simulator" and capabilities["deviceId"] == snapshot["deviceId"]
         simulator.close()
+        verify_jobs(api, simulator.device, folder)
+        snapshot = json.loads(simulator.request(f"devices/{simulator.device}/snapshot"))
         print("Registered simulator capabilities, state and reading passed", flush=True)
         for resource, downstream in [("mosquitto", api), ("apiservice", web)]:
             aspire("resource", resource, "stop")
@@ -289,6 +354,7 @@ with tempfile.TemporaryDirectory(prefix="brewiot-aspire-") as temp, metric_recei
                DOTNET_RESOURCE_SERVICE_ENDPOINT_URL="http://localhost:20034", ASPIRE_ALLOW_UNSECURED_TRANSPORT="true")
     env["Smoke__MetricsPort"] = str(port)
     env["Parameters__monitor-reader"] = reader
+    env["Parameters__job-operator"] = operator
     # Use the loopback HTTP development profile without changing OS certificate trust.
     with (directory / "apphost.log").open("w") as output:
         host = subprocess.Popen(["dotnet", str(app)], cwd=project, env=env, stdout=output, stderr=subprocess.STDOUT)

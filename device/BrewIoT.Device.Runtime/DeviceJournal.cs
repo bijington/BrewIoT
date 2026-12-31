@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using BrewIoT.Device.Contracts.V1;
+using BrewIoT.Device.Core;
 
 namespace BrewIoT.Device.Runtime;
 
@@ -25,7 +26,7 @@ public sealed partial class ProfileRunner
             var output = (int)decimal.Round(controller.Demand.SignedFraction * 10000m);
             return new(1, device, BootId, ++sampleSequence, controller.Clock.UtcNow, profile?.Command.JobId,
                 profile == null ? null : Current.StageId, liquidC, ambientC, Active ? Current.TargetC : null,
-                Math.Max(0, output), Math.Max(0, -output), (long)controller.Fault);
+                Math.Max(0, output), Math.Max(0, -output), (long)(controller.Fault | (savedFault ?? ControlFault.None)));
         }
     }
     public Guid BootId { get; } = Guid.NewGuid();
@@ -106,7 +107,7 @@ public sealed partial class ProfileRunner
                 if (now >= previous.Expires) throw new JsonException("Expired command.");
                 return previous.Outcome;
             }
-            var active = phase is JobPhase.Completed or JobPhase.Cancelled or JobPhase.Faulted ? null : profile?.Command.JobId;
+            var active = phase is JobPhase.Completed or JobPhase.Cancelled ? null : profile?.Command.JobId;
             command = MqttWire.ReadCommand(device, active, now, packet.Topic, packet.Qos, packet.Retain, bytes);
             if (receipts.Exists(r => r.Outcome.CommandId == command.CommandId))
                 throw new JsonException("Command ID reused with different content.");
@@ -128,8 +129,12 @@ public sealed partial class ProfileRunner
                     command is ConfigurePolicyCommand policy && policy.RevisionNumber > PolicyRevision,
                 "startJob" => Ready && active == null && phase != JobPhase.Faulted && controller.Fault == 0 &&
                     job != profile?.Command.JobId && command.CommandId != profile?.Command.CommandId,
+                "resetFault" => phase == JobPhase.Faulted && Ready && failure != JobFailure.Storage &&
+                    (failure != JobFailure.Control || savedFault != null || controller.Fault != ControlFault.None) &&
+                    ((savedFault ?? ControlFault.None) & ~(ControlFault.InvalidSample | ControlFault.TemperatureLimit)) == 0 &&
+                    controller.TryRecover(),
                 "pauseJob" => Active,
-                "cancelJob" => active != null,
+                "cancelJob" => active != null && phase != JobPhase.Faulted,
                 "resumeJob" => Ready && phase is (JobPhase.Paused or JobPhase.RecoveryRequired),
                 _ => false
             };
@@ -151,6 +156,14 @@ public sealed partial class ProfileRunner
                     switch (command.Type)
                     {
                         case "configurePolicy": staged = (ConfigurePolicyCommand)command; break;
+                        case "resetFault":
+                            phase = JobPhase.Idle;
+                            failure = JobFailure.None;
+                            savedFault = null;
+                            profile = null;
+                            timer = null;
+                            index = 0;
+                            break;
                         case "pauseJob": Pause(); break;
                         case "resumeJob": Resume(); break;
                         case "cancelJob": Cancel(); break;
@@ -182,7 +195,8 @@ public sealed partial class ProfileRunner
             };
             return new(1, device, BootId, Guid.NewGuid(), ++stateSequence, controller.Clock.UtcNow, status,
                 installed?.RevisionNumber ?? simulationRevision, profile?.Command.JobId, profile == null ? null : Current.StageId,
-                (long)(timer?.Held.TotalSeconds ?? 0), (long)controller.Fault);
+                (long)(timer?.Held.TotalSeconds ?? 0), (long)(controller.Fault | (savedFault ?? ControlFault.None)),
+                phase switch { JobPhase.Holding => "holding", JobPhase.Reaching => "reaching", _ => null });
         }
     }
 }

@@ -144,6 +144,26 @@ namespace BrewIoT.Device.Core
         public void Disable() { lock (gate) ShutDown(ControlFault.None); }
         public void Stop() { lock (gate) ShutDown(ControlFault.LocalStop); }
 
+        // Remote acknowledgement may only clear recoverable sensor faults.
+        // Never energise a load to test preflight.
+        public bool TryRecover()
+        {
+            lock (gate)
+            {
+                if (enabled || (fault & ~(ControlFault.InvalidSample | ControlFault.TemperatureLimit)) != 0)
+                    return false;
+                try
+                {
+                    if (!sensor.TryReadLatest(out var sample) || Validate(sample, clock.MonotonicElapsed) != ControlFault.None)
+                        return false;
+                    if (fault != ControlFault.None) return ResetFault();
+                    ShutDown(ControlFault.None);
+                    return fault == ControlFault.None;
+                }
+                catch (Exception ex) { return ShutDown(ControlFault.Driver, ex); }
+            }
+        }
+
         public bool ResetFault()
         {
             lock (gate)

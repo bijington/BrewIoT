@@ -28,6 +28,7 @@ public sealed partial class ProfileRunner : IAsyncDisposable
     StageTimer? timer;
     JobPhase phase;
     JobFailure failure;
+    ControlFault? savedFault;
     TimeSpan lastSave;
     int index;
     bool disposed;
@@ -110,6 +111,7 @@ public sealed partial class ProfileRunner : IAsyncDisposable
             timer = Profile.Timer(Current, saved.HeldTicks, saved.SeekingTicks);
             timer.Suspend();
             failure = saved.Failure;
+            savedFault = saved.Fault;
             phase = saved.Phase is JobPhase.Completed or JobPhase.Cancelled or JobPhase.Faulted
                 ? saved.Phase : JobPhase.RecoveryRequired;
         }
@@ -271,7 +273,7 @@ public sealed partial class ProfileRunner : IAsyncDisposable
     {
         CaptureTransition();
         var checkpoint = new Checkpoint(1, profile?.Payload ?? [], phase, index, timer?.Held.Ticks ?? 0,
-            timer?.Seeking.Ticks ?? 0, failure, receipts.ToArray(), events.ToArray(), staged);
+            timer?.Seeking.Ticks ?? 0, failure, receipts.ToArray(), events.ToArray(), staged, (savedFault ?? ControlFault.None) | controller.Fault);
         if (!writes.Writer.TryWrite(new(checkpoint, completion)))
         {
             StorageFailed(new IOException("Checkpoint queue unavailable."));
