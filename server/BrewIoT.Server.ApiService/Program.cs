@@ -24,6 +24,10 @@ builder.Services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<BrewCon
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<RecipeStore>();
 builder.Services.AddScoped<RunStore>();
+var freshness = builder.Configuration.GetValue("Broker:HeartbeatTimeoutSeconds", 30);
+if (freshness is < 10 or > 300) throw new InvalidOperationException("Heartbeat timeout outside 10–300 seconds.");
+builder.Services.AddSingleton(sp => new DispatchStore(databaseFactory, sp.GetRequiredService<TimeProvider>(),
+    TimeSpan.FromSeconds(freshness)));
 
 builder.Services.AddHealthChecks().AddAsyncCheck("database", async ct =>
 {
@@ -35,6 +39,8 @@ builder.Services.AddHealthChecks().AddAsyncCheck("database", async ct =>
 if (builder.Configuration["Broker:Endpoint"] != null)
 {
     builder.Services.AddSingleton<BrokerConnection>();
+    builder.Services.AddSingleton<DispatchWorker>();
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<DispatchWorker>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BrokerConnection>());
     builder.Services.AddHealthChecks().AddCheck<BrokerConnection>("mqtt");
 }

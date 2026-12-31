@@ -16,6 +16,14 @@ internal static partial class OperatorApi
                 .OrderBy(d => d.Name).ThenBy(d => d.Id).Page(offset, limit).ToListAsync(ct)).Select(DeviceView));
         api.MapGet("/devices/{id:guid}", async (Guid id, BrewContext db, CancellationToken ct) =>
             DeviceView(await db.Set<Controller>().FindAsync([id], ct) ?? throw new KeyNotFoundException()));
+        api.MapGet("/devices/{id:guid}/availability", async (Guid id, BrewContext db, DispatchStore store,
+            IServiceProvider services, CancellationToken ct) =>
+        {
+            var device = await db.Set<Controller>().FindAsync([id], ct) ?? throw new KeyNotFoundException();
+            var session = services.GetService<BrokerConnection>()?.Connection;
+            return new DeviceAvailabilityDto(id, device.ArchivedUtc == null && await store.OnlineAsync(id, session, ct),
+                device.LastSeenUtc);
+        });
         write.MapPost("/devices", async (DeviceCreate input, RunStore store, CancellationToken ct) =>
         {
             var device = new Controller(Guid.NewGuid(), Label(input.Name), Label(input.Platform), "{}",

@@ -9,6 +9,9 @@ public partial class BrewContext
     static void ConfigureRuns(ModelBuilder model)
     {
         var device = model.Entity<Controller>();
+        var contact = model.Entity<DeviceContact>();
+        contact.HasKey(c => c.DeviceId);
+        contact.HasOne<Controller>().WithOne().HasForeignKey<DeviceContact>(c => c.DeviceId);
         device.Property(d => d.Version).IsConcurrencyToken();
         device.HasIndex(d => d.ArchivedUtc);
         var policy = model.Entity<DevicePolicy>();

@@ -1,6 +1,6 @@
 # MQTT v1 · BIOT-012
 
-This slice starts from `cdb75ff`. The [wire library](../shared/BrewIoT.Device.Contracts/V1/) has no MQTTnet, EF or hardware dependency. The API hosts the MQTTnet adapter and responds to device heartbeats. Only the isolated integration harness currently acts as a controller. Dispatch, persistence of incoming reports and reconciliation are separate BIOT-013 work. HTTP job starts remain blocked.
+This slice starts from `cdb75ff`. The [wire library](../shared/BrewIoT.Device.Contracts/V1/) has no MQTTnet, EF or hardware dependency. The API hosts the MQTTnet adapter and responds to device heartbeats. Only the isolated integration harness currently acts as a controller. See [BIOT-013](DISPATCH.md) for dispatch, persistence and reconciliation. HTTP job starts remain blocked.
 
 ## Topics and identities
 
@@ -43,4 +43,4 @@ Only a matching reply received within 10 seconds can refresh the device's local 
 
 ## Verification
 
-Run `dotnet test tests/BrewIoT.Contracts.Tests` for deterministic codec and fake-clock tests. Two live tests report skipped outside the harness. Build the server and run `python3 scripts/smoke-aspire.py` to run those tests. The harness verifies actual execution from test result files, client and hostname verification, ACL isolation, retained Last Will, clean reconnect and heartbeat recovery after both broker and API outages. During the API outage only, the harness uses the throwaway API certificate to test the API side of the ACL. No physical I/O occurs.
+Run `dotnet test tests/BrewIoT.Contracts.Tests` for deterministic codec and fake-clock tests. Three live tests report skipped outside the harness. Build the server and run `python3 scripts/smoke-aspire.py` to run those tests. The harness verifies actual execution from test result files, client and hostname verification, ACL isolation, retained Last Will, clean reconnect and heartbeat recovery after both broker and API outages. During the API outage only, the harness uses the throwaway API certificate to test the API side of the ACL. No physical I/O occurs.

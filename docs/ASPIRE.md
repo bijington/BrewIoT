@@ -1,6 +1,6 @@
 # Local Aspire stack
 
-BIOT-011 starts at `d499e531a2d410eee05a2ddb62c8f5fd3e3ce4ec` on the stacked M3 branch. This is a development host for the API, database, website and authenticated broker. It does not dispatch jobs or control hardware.
+BIOT-011 starts at `d499e531a2d410eee05a2ddb62c8f5fd3e3ce4ec` on the stacked M3 branch. This is a development host for the API, database, website and authenticated broker. The smoke harness dispatches a test job to a simulated peer. HTTP job starts remain disabled.
 
 ## Start
 
@@ -40,4 +40,4 @@ With this checkout's AppHost stopped, run `python3 scripts/smoke-aspire.py` from
 
 Development-only `/alive` tests the process and `/health` reports readiness. Expect HTTP 503 on the API when MQTT is disconnected and on the website during API outages. Both recover without restarting the dependent process. To check metrics, load the Recipes page, then select Metrics in the dashboard and inspect `http.server.request.duration` for both services. Metrics are separate from the CLI log and trace export.
 
-The [BIOT-012 smoke checks](MQTT.md#verification) also exercise device-specific ACLs, Last Will and heartbeat recovery. Durable subscriptions and outbox delivery are BIOT-013.
+The [BIOT-012 smoke checks](MQTT.md#verification) also exercise device-specific ACLs, Last Will and heartbeat recovery. The [BIOT-013 checks](DISPATCH.md) exercise outbox delivery and persisted reports.

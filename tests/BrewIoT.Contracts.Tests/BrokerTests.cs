@@ -80,6 +80,13 @@ public sealed class BrokerTests
             Assert.Equal(expected.Payload, received.Payload.ToArray());
         }
 
+        public async Task<IDeviceCommand> ReceiveCommand(Guid device, CancellationToken ct)
+        {
+            var packet = await inbox.Reader.ReadAsync(ct);
+            return MqttWire.ReadCommand(device, null, DateTimeOffset.UtcNow, packet.Topic,
+                (int)packet.QualityOfServiceLevel, packet.Retain, packet.Payload.ToArray());
+        }
+
         public async Task<ServerHeartbeat> ReceiveHeartbeat(CancellationToken ct)
         {
             var packet = await inbox.Reader.ReadAsync(ct);
@@ -121,6 +128,35 @@ public sealed class BrokerTests
         await peer.Send(pulse, ct);
         await peer.Send(MqttWire.Encode(challenge.Next()), ct);
         Assert.True(challenge.Accept(await peer.ReceiveHeartbeat(ct)));
+    }
+
+    [LiveFact("dispatch")]
+    public async Task DispatchFromPrivateOutbox()
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var ct = deadline.Token;
+        var id = Device(0);
+        var boot = Guid.NewGuid();
+        using var peer = new Peer(id);
+        await peer.Connect(ct);
+        await peer.Listen(id, Topic.Command, ct);
+        var pulse = new HeartbeatChallenge(id, boot, TimeProvider.System);
+        await peer.Send(MqttWire.Encode(pulse.Next()), ct);
+        Assert.Equal("requestState", (await peer.ReceiveCommand(id, ct)).Type);
+        var idle = new DeviceState(1, id, boot, Guid.NewGuid(), 1, DateTimeOffset.UtcNow, "idle", 1, null, null, 0, 0);
+        await peer.Send(MqttWire.Encode(idle), ct);
+        var start = Assert.IsType<StartJobCommand>(await peer.ReceiveCommand(id, ct));
+        var ack = new Acknowledgement(1, start.CommandId, id, boot, start.JobId, true, "ok", 2, DateTimeOffset.UtcNow);
+        var report = new DeviceEvent(1, id, boot, Guid.NewGuid(), 1, DateTimeOffset.UtcNow, start.JobId, null, "started", null);
+        for (var i = 0; i < 2; i++)
+        {
+            await peer.Send(MqttWire.Encode(ack), ct);
+            await peer.Send(MqttWire.Encode(report), ct);
+        }
+        await peer.Send(MqttWire.Encode(idle with { Sequence = 2, EventId = Guid.NewGuid(), JobId = start.JobId,
+            Status = "running", Timestamp = DateTimeOffset.UtcNow }), ct);
+        await peer.Send(MqttWire.Encode(new Telemetry(1, id, boot, 1, DateTimeOffset.UtcNow,
+            start.JobId, null, 19m, null, 20m, 0, 0, 0)), ct);
     }
 
     [LiveFact("isolation")]

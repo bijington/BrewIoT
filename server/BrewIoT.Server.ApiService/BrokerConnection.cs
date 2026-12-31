@@ -1,3 +1,4 @@
+using BrewIoT.Server.Data.Runs;
 using System.Buffers;
 using System.Text.Json;
 using BrewIoT.Device.Contracts.V1;
@@ -9,15 +10,18 @@ using MQTTnet.Formatter;
 
 namespace BrewIoT.Server.ApiService;
 
-internal sealed class BrokerConnection(IConfiguration config, ILogger<BrokerConnection> logger, TimeProvider clock)
+internal sealed class BrokerConnection(IConfiguration config, ILogger<BrokerConnection> logger, TimeProvider clock, DispatchStore store, DispatchWorker worker)
     : BackgroundService, IHealthCheck
 {
-    private volatile IMqttClient? current;
+    sealed record Session(IMqttClient Client, Guid Id);
+    volatile Session? current;
+    public Guid? Connection => current is { Client.IsConnected: true } session ? session.Id : null;
+    static readonly Channel[] Reports = Enum.GetValues<Channel>().Where(c => !Topics.Rule(c).FromServer).ToArray();
 
     // Delivery success at this boundary only confirms receipt by the broker.
-    public async Task PublishCommandAsync(IDeviceCommand command, Guid? activeJob, CancellationToken ct)
+    async Task PublishCommandAsync(IMqttClient client, IDeviceCommand command, Guid? activeJob, CancellationToken ct)
     {
-        var client = current ?? throw new InvalidOperationException("No active broker connection.");
+        if (current?.Client != client) throw new IOException("Session ended.");
         MqttWire.ValidateDelivery(command, command.DeviceId, activeJob, clock.GetUtcNow());
         await PublishAsync(client, MqttWire.Encode(command), ct);
     }
@@ -32,29 +36,45 @@ internal sealed class BrokerConnection(IConfiguration config, ILogger<BrokerConn
         if (!result.IsSuccess) throw new IOException("Broker rejected the publication.");
     }
 
-    async Task RespondAsync(IMqttClient client, HeartbeatResponder responder, MqttApplicationMessage packet, CancellationToken ct)
+    async Task ReceiveAsync(IMqttClient client, Guid session, HeartbeatResponder responder,
+        MqttApplicationMessageReceivedEventArgs args, TaskCompletionSource disconnected, CancellationToken ct)
     {
-        if (packet.Payload.Length > MqttWire.ReportLimit) return;
+        var packet = args.ApplicationMessage;
+        if (packet.Payload.Length > MqttWire.ReportLimit || packet.Retain) return;
         try
         {
-            var pulse = (DeviceHeartbeat)MqttWire.ReadReport(Channel.DeviceHeartbeat, packet.Topic,
-                (int)packet.QualityOfServiceLevel, packet.Retain, packet.Payload.ToArray());
-            if (responder.Reply(pulse) is { } reply)
+            var channel = Reports.FirstOrDefault(c => packet.Topic.EndsWith("/" + Topics.Rule(c).Suffix, StringComparison.Ordinal));
+            var message = MqttWire.ReadReport(channel, packet.Topic, (int)packet.QualityOfServiceLevel,
+                packet.Retain, packet.Payload.ToArray());
+            if (message is Telemetry reading)
+            {
+                worker.Enqueue(session, reading);
+                return;
+            }
+            if (message is DeviceHeartbeat pulse)
+            {
+                if (responder.Reply(pulse) is not { } reply) return;
                 await PublishAsync(client, MqttWire.Encode(reply), ct);
+            }
+            await store.ReceiveAsync(session, message, packet.Retain,
+                (command, job, token) => PublishCommandAsync(client, command, job, token), ct);
         }
         catch (JsonException)
         {
-            logger.LogDebug("Invalid device heartbeat discarded");
+            logger.LogDebug("Invalid MQTT report discarded");
         }
         catch (Exception e) when (e is MQTTnet.Exceptions.MqttCommunicationException or IOException
-            or OperationCanceledException or TimeoutException)
+            or OperationCanceledException or TimeoutException or System.Data.Common.DbException
+            or Microsoft.EntityFrameworkCore.DbUpdateException)
         {
-            logger.LogDebug("Heartbeat response unavailable ({ErrorType})", e.GetType().Name);
+            args.AutoAcknowledge = false;
+            logger.LogWarning("MQTT processing interrupted ({ErrorType})", e.GetType().Name);
+            disconnected.TrySetResult();
         }
     }
 
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken) =>
-        Task.FromResult(current?.IsConnected == true ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy("Broker disconnected."));
+        Task.FromResult(Connection.HasValue ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy("Broker disconnected."));
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -82,9 +102,10 @@ internal sealed class BrokerConnection(IConfiguration config, ILogger<BrokerConn
         {
             using var client = factory.CreateMqttClient();
             var responder = new HeartbeatResponder(clock);
-            client.ApplicationMessageReceivedAsync += args =>
-                RespondAsync(client, responder, args.ApplicationMessage, stoppingToken);
+            var session = Guid.NewGuid();
             var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            client.ApplicationMessageReceivedAsync += args =>
+                ReceiveAsync(client, session, responder, args, disconnected, stoppingToken);
             client.DisconnectedAsync += _ =>
             {
                 current = null;
@@ -96,13 +117,14 @@ internal sealed class BrokerConnection(IConfiguration config, ILogger<BrokerConn
                 await client.ConnectAsync(options, stoppingToken);
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
                 deadline.CancelAfter(TimeSpan.FromSeconds(5));
-                var subscription = factory.CreateSubscribeOptionsBuilder()
-                    .WithTopicFilter(filter => filter.WithTopic(Topics.ServerSubscription(Channel.DeviceHeartbeat))
-                        .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtMostOnce)).Build();
-                var result = await client.SubscribeAsync(subscription, deadline.Token);
-                if (result.Items.Single().ResultCode != MqttClientSubscribeResultCode.GrantedQoS0)
-                    throw new IOException("Heartbeat subscription refused.");
-                current = client;
+                var subscription = factory.CreateSubscribeOptionsBuilder();
+                foreach (var channel in Reports)
+                    subscription.WithTopicFilter(filter => filter.WithTopic(Topics.ServerSubscription(channel))
+                        .WithQualityOfServiceLevel((MqttQualityOfServiceLevel)Topics.Rule(channel).Qos));
+                var result = await client.SubscribeAsync(subscription.Build(), deadline.Token);
+                if (!result.Items.Select(i => (int)i.ResultCode).SequenceEqual(Reports.Select(c => Topics.Rule(c).Qos)))
+                    throw new IOException("Device subscription refused.");
+                current = new Session(client, session);
                 logger.LogInformation("MQTT session connected");
                 var since = clock.GetTimestamp();
                 await disconnected.Task.WaitAsync(stoppingToken);

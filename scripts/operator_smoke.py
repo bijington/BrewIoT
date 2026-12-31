@@ -57,6 +57,10 @@ def verify(base, operator, reader):
     device = call("POST", "devices", dict(name="Tank", platform="Pi", firmwareVersion="1", protocolVersion=1), 201)
     devices = "devices/" + device["id"]
     assert call("GET", devices) == device
+    call("GET", devices + "/availability", status=401, token=None)
+    availability = call("GET", devices + "/availability", token=reader)
+    assert availability["deviceId"] == device["id"] and availability["online"] is False
+    assert availability.get("lastSeenUtc") is None
     assert call("GET", "devices") == [device]
     call("PUT", devices, dict(version=0, name="Tank B"))
     call("PUT", devices, dict(version=0, name="Stale"), 409)

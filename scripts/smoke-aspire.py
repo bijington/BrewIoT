@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import socket
 import ssl
 import subprocess
@@ -107,7 +108,7 @@ contracts = project.parents[1] / "tests/BrewIoT.Contracts.Tests"
 
 
 def check_wire(phase, broker, root):
-    method = {"echo": "AuthenticatedApiEchoesOnlyValidHeartbeats", "isolation": "TopicIsolationLastWillAndCleanReconnect"}[phase]
+    method = {"dispatch": "DispatchFromPrivateOutbox", "echo": "AuthenticatedApiEchoesOnlyValidHeartbeats", "isolation": "TopicIsolationLastWillAndCleanReconnect"}[phase]
     env = dict(os.environ, BREWIOT_MQTT_PHASE=phase, BREWIOT_MQTT_ENDPOINT=broker,
                BREWIOT_MQTT_ROOT=str(root), BREWIOT_MQTT_IDS=device_ids)
     with tempfile.TemporaryDirectory(prefix="mqtt-test-") as output:
@@ -143,6 +144,21 @@ def check_stack(folder):
     print("AppHost ready, mutual TLS enforced", flush=True)
 
     check_wire("echo", mqtt, certs.parent)
+    database = folder / "brewiot.db"
+    fixture = dict(os.environ, BREWIOT_SMOKE_DB=str(database), BREWIOT_SMOKE_ID=device_ids.split(",")[0])
+    subprocess.run(["dotnet", "test", str(contracts.parent / "BrewIoT.Recipes.Tests"),
+                    "--filter", "FullyQualifiedName~SeedPrivateBrokerRun"], env=fixture, check=True, timeout=90)
+    check_wire("dispatch", mqtt, certs.parent)
+
+    def projected():
+        with sqlite3.connect(database) as db:
+            return (db.execute("SELECT Status FROM OutboxCommand").fetchall() == [("Accepted",)]
+                    and db.execute("SELECT ReportedState FROM ControllerJob").fetchall() == [("Running",)]
+                    and db.execute("SELECT COUNT(*) FROM JobEvent").fetchone() == (1,)
+                    and db.execute("SELECT COUNT(*) FROM ControllerReading").fetchone() == (1,))
+
+    wait_for(projected, "durable command, event, state and telemetry ingestion")
+    print("Private outbox dispatch and duplicate delivery passed", flush=True)
     for resource, downstream in [("mosquitto", api), ("apiservice", web)]:
         aspire("resource", resource, "stop")
         try:

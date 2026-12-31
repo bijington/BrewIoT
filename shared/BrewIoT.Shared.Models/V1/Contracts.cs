@@ -16,6 +16,7 @@ public sealed record BatchCreate(Guid RecipeVersionId, string BatchName, string?
 public sealed record BatchEdit(long Version, string BatchName, string? BatchNumber, string? Notes);
 public sealed record BatchDto(Guid Id, Guid RecipeVersionId, string BatchName, string? BatchNumber,
     string? Notes, string Status, DateTimeOffset CreatedUtc, long Version);
+public sealed record DeviceAvailabilityDto(Guid DeviceId, bool Online, DateTimeOffset? LastSeenUtc);
 public sealed record DeviceCreate(string Name, string Platform, string FirmwareVersion, int ProtocolVersion);
 public sealed record DeviceEdit(long Version, string Name);
 public sealed record DeviceDto(Guid Id, string Name, string Platform, string FirmwareVersion, int ProtocolVersion,
@@ -40,6 +41,7 @@ public sealed record StartRequest(Guid DeviceId, Guid BatchId);
 [JsonSerializable(typeof(BatchDto[]))]
 [JsonSerializable(typeof(DeviceCreate))]
 [JsonSerializable(typeof(DeviceEdit))]
+[JsonSerializable(typeof(DeviceAvailabilityDto))]
 [JsonSerializable(typeof(DeviceDto))]
 [JsonSerializable(typeof(DeviceDto[]))]
 [JsonSerializable(typeof(PolicyEdit))]
