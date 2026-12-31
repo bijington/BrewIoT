@@ -6,6 +6,8 @@ import shutil
 import socket
 import ssl
 import subprocess
+import sys
+import traceback
 import tempfile
 import time
 import urllib.error
@@ -18,6 +20,25 @@ app = project / "bin/Debug/net11.0/BrewIoT.Server.AppHost.dll"
 cli = os.getenv("ASPIRE_CLI") or shutil.which("aspire")
 if not cli or not app.exists():
     raise SystemExit("Build BrewIoT.Server.slnf and set ASPIRE_CLI to the Aspire 17 CLI executable.")
+
+
+def report_failure(kind, error, trace):
+    # Public CI annotations must never contain AppHost logs, CLI output or configuration.
+    frames = [f for f in traceback.extract_tb(trace) if f.filename == __file__]
+    where = " > ".join(f"{f.name}:{f.lineno}" for f in frames)
+    detail = ""
+    if type(error) is RuntimeError:
+        detail = str(error)
+    elif isinstance(error, ssl.SSLError):
+        detail = str(error.reason)
+    if "host" in globals() and host.poll() is not None and not host.returncode == 0:
+        detail += f" AppHost exit {host.returncode}"
+    print(f"::error::Aspire smoke {kind.__name__} at {where} {detail}", flush=True)
+    sys.__excepthook__(kind, error, trace)
+
+
+if os.environ.get("GITHUB_ACTIONS") == "true":
+    sys.excepthook = report_failure
 
 
 def aspire(*args, optional=False):
@@ -143,6 +164,13 @@ with tempfile.TemporaryDirectory(prefix="brewiot-aspire-") as temp:
         host = subprocess.Popen(["dotnet", str(app)], cwd=project, env=env, stdout=output, stderr=subprocess.STDOUT)
         try:
             client_directory = check_stack(directory)
+        except Exception:
+            if os.getenv("GITHUB_ACTIONS") == "true":
+                import re
+                kinds = re.findall(r"\b[\w.]+Exception\b", (directory / "apphost.log").read_text())
+                if kinds:
+                    print("::error::AppHost diagnostic types " + ", ".join(sorted(set(kinds)))[:400])
+            raise
         finally:
             host.terminate()
             host.wait(timeout=45)

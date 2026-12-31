@@ -70,6 +70,7 @@ internal sealed class DevelopmentBroker : IDisposable
     {
         using var key = RSA.Create(2048);
         var request = Request(name, key, false);
+        request.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(ca, true, false));
         request.CertificateExtensions.Add(new X509EnhancedKeyUsageExtension(
             new OidCollection { new Oid(server ? "1.3.6.1.5.5.7.3.1" : "1.3.6.1.5.5.7.3.2") }, true));
         if (server)
