@@ -53,3 +53,11 @@ A cancel before any dispatch reservation closes the intent with terminalReason `
 Build BrewIoT.Server.slnf, run both test projects and follow [database smoke instructions](DATABASE.md) on temporary SQLite and disposable PostgreSQL. Smoke tests use ephemeral role tokens. They verify access control, draft preservation, remapped links, stale and archived edits, policy intent and blocked offline jobs. Run the [Aspire smoke workflow](ASPIRE.md) for live authenticated dispatch with a simulated controller.
 
 See [monitoring](MONITORING.md#read-contract) for the v1 snapshot, history and SignalR contracts.
+
+## Recipe editor
+
+Under `/api/v1`, use `GET /recipes?allVersions=true&search=amber` to search revision names case-insensitively. The default list returns the latest revision per recipe.
+
+Operators save a draft with `PUT /versions/{id}/draft` using `DraftEdit` (concurrency token, name, description, notes and profile). The server validates and commits the merged revision atomically. Keep stage IDs when reordering to preserve ingredient references. Reload after a conflict. Published revisions are immutable. Use `POST /versions/{id}/draft` to create a new revision.
+
+`POST /devices/{id}/check-profile` checks a fermentation profile against controller capabilities without starting a job. Dispatch repeats validation. Timeline durations cover planned holds only and exclude the time to reach and stabilise at each target.

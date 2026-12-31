@@ -1,0 +1,24 @@
+.book {max-width:1020px;margin:2rem auto 6rem;color:#173a38}
+.book header,.book .rowline,.recipe-row,.book .legend {display:flex;flex-wrap:wrap;align-items:center;gap:.7rem;margin:1rem 0}
+.book header,.recipe-row {justify-content:space-between}
+.book h1,.book h2 {font-weight:650;margin:0;overflow-wrap:anywhere}
+.book h2 {font-size:1.25rem}
+.book .fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:.85rem}
+.book label {display:grid;font-size:.9rem;font-weight:600;gap:.3rem}
+.book input,.book select,.book textarea,.book button {border:1px solid #a8bdb8;border-radius:.45rem;padding:.55rem .7rem;min-width:0;background:white;color:inherit;font-weight:400}
+.book button:hover:not(:disabled),.recipe-row:hover {background:#e3f2ec}
+.book button:disabled {opacity:.4}
+.book .primary,.book .btn-primary {background:#126450;border-color:#126450;color:white}
+.book .primary:hover:not(:disabled) {background:#184b40}
+.book section,.book .stage,.recipe-row {border:1px solid #d8e4df;border-radius:.85rem;padding:1.2rem;margin:1rem 0;overflow-wrap:anywhere}
+.book .stage header,.book .plot header {margin-top:0}
+.book a {color:#126450}
+.recipe-row {text-decoration:none}
+.book .plot {background:#103e39;color:#f7fffc}
+.book svg {width:100%;overflow:visible}
+.book path {stroke:#ffbc64;stroke-width:4;fill:none}
+.book circle {fill:#ffbc64}
+.book .legend span {border-left:2px solid #ffbc64;padding-left:.5rem}
+.book small {color:#c9e2d9}
+.book .rowline {align-items:flex-end}
+.book input[type=search] {flex:1}

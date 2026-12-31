@@ -10,6 +10,8 @@ public sealed record VersionSummary(Guid Id, Guid RecipeId, int RevisionNumber, 
     string Name, Guid ConcurrencyToken, DateTimeOffset? ArchivedUtc);
 public sealed record RevisionRequest(Guid ConcurrencyToken);
 public sealed record MetadataEdit(Guid ConcurrencyToken, string Name, string? Description, string? Notes);
+public sealed record DraftEdit(Guid ConcurrencyToken, string Name, string? Description, string? Notes,
+    FermentationProfileDto Profile);
 public sealed record ProfileEdit(Guid ConcurrencyToken, FermentationProfileDto? Profile);
 public sealed record CopyRequest(Guid ConcurrencyToken, string Name);
 public sealed record BatchCreate(Guid RecipeVersionId, string BatchName, string? BatchNumber = null, string? Notes = null);
@@ -43,6 +45,8 @@ public sealed record StartRequest(Guid DeviceId, Guid BatchId);
 [JsonSerializable(typeof(RevisionRequest))]
 [JsonSerializable(typeof(MetadataEdit))]
 [JsonSerializable(typeof(ProfileEdit))]
+[JsonSerializable(typeof(DraftEdit))]
+[JsonSerializable(typeof(FermentationProfileDto))]
 [JsonSerializable(typeof(CopyRequest))]
 [JsonSerializable(typeof(BatchCreate))]
 [JsonSerializable(typeof(BatchEdit))]

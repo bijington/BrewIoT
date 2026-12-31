@@ -1,6 +1,7 @@
 """Exercise the protected web session and shared HTTP/SignalR client over local TLS."""
 from contextlib import contextmanager
 from http.cookiejar import CookieJar
+from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
@@ -70,6 +71,68 @@ def login(token):
     return page("/SignIn", {"token": token, "__RequestVerificationToken": csrf(page("/SignIn"))})
 
 
+class EditorFields(HTMLParser):
+    def __init__(self, html):
+        super().__init__()
+        self.values = {}
+        self.active = False
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "form":
+            self.active = attrs.get("id") == "profile"
+        if self.active:
+            if tag == "input" and "name" in attrs:
+                self.values[attrs["name"]] = attrs.get("value", "")
+            if tag == "select":
+                self.key = attrs["name"]
+            if tag == "option" and "selected" in attrs:
+                self.values[self.key] = attrs["value"]
+
+    def handle_endtag(self, tag):
+        if tag == "form":
+            self.active = False
+
+
+def recipes():
+    def fields(body):
+        return EditorFields(body).values
+
+    def edit(values, command):
+        return page("/Recipes?handler=Edit", dict(values, command=command))
+
+    first = fields(page("/Recipes?create=true"))
+    first["Editor.Name"] = "Web amber"
+    added = fields(edit(first, "add"))
+    added["Editor.Stages[1].Target"] = "14"
+    added["Editor.Stages[1].Hold"] = "3d"
+    saved = edit(added, "save")
+    assert "Draft saved" in saved and "10d planned" in saved
+    stale = fields(saved)
+    child = dict(environment, BREWIOT_EDITOR_API=api, BREWIOT_EDITOR_TOKEN=operator)
+    subprocess.run(["dotnet", "test", str(root / "tests/BrewIoT.Contracts.Tests"), "--no-build",
+                    "--filter", "FullyQualifiedName~SharedEditorExchangesDraftsWithRazor"],
+                   env=child, check=True, timeout=60)
+    assert "changed or is locked" in edit(stale, "save")
+    fresh = fields(page("/Recipes?id=" + stale["Id"]))
+    assert fresh["Editor.Stages[0].Target"] == "12.345"
+    assert fresh["Editor.Stages[0].Id"] == stale["Editor.Stages[1].Id"]
+    library = page("/Recipes?search=Native")
+    assert "Native amber" in library and "Web amber" not in library
+    native = fields(page(re.search(r'href="(/Recipes\?id=[a-f0-9-]+)"', library)[1]))
+    assert native["Editor.Stages[0].Hold"] == "2d 3h 5m 9s"
+    native["Editor.Name"] = "Revised amber"
+    updated = edit(native, "save")
+    native = fields(updated)
+    manage = dict(id=native["Id"], token=native["Editor.Token"], __RequestVerificationToken=csrf(updated))
+    published = page("/Recipes?handler=Manage", dict(manage, command="publish"))
+    assert "Create batch" in published and "Save draft" not in published
+    linked = page("/Recipes?handler=Manage", dict(manage, command="batch", batchName="Trial 42"))
+    assert "Trial 42" in linked and "Selected" in linked
+    print("Razor and shared editor draft exchange, conflict, publication and batch selection passed")
+
+
 with tempfile.TemporaryDirectory(prefix="brew-session-") as directory:
     folder = Path(directory)
     cert = folder / "localhost.pem"
@@ -100,6 +163,7 @@ with tempfile.TemporaryDirectory(prefix="brew-session-") as directory:
             with browser.open(req, timeout=15) as response:
                 device = json.load(response)["id"]
             assert "Sign in to BrewIoT" in page("/")
+            page("/Workspace/Recipes", expected=404)
             page("/SignIn", {"token": reader}, 400)
             assert "rejected" in login(secrets.token_hex(32))
             home = login(reader)
@@ -125,7 +189,7 @@ with tempfile.TemporaryDirectory(prefix="brew-session-") as directory:
                 page("/SignIn?handler=Logout", {"__RequestVerificationToken": csrf(home)})
                 assert "Sign in to BrewIoT" in page("/")
                 assert "Signed in as operator" in login(operator)
-                page("/Recipes")
+                recipes()
     untrusted = folder / "untrusted.pem"
     badkey = folder / "untrusted.key"
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",

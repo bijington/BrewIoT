@@ -117,10 +117,26 @@ def verify(base, operator, reader):
     call("PUT", version + "/metadata", dict(token_of(full), **metadata), 409)
     token = call("PUT", version + "/metadata", dict(token, **metadata))
     assert call("GET", version)["content"] == dict(original, profile=updated, **metadata)
+    second = dict(step, name="Condition", order=1, phase="conditioning", targetC=12,
+                  id=str(uuid.uuid4()), timingMode="fromStageStart")
+    changed = dict(updated, steps=[second, dict(updated["steps"][0], order=2)])
+    metadata["name"] = "Full amber"
+    combined = dict(token, **metadata, profile=changed)
+    call("PUT", version + "/draft", dict(combined, profile=dict(changed, steps=[second])), 422)
+    call("PUT", version + "/draft", dict(combined, profile=dict(changed,
+         steps=[dict(second, reachTimeoutSeconds=1), changed["steps"][1]])), 422)
+    assert call("GET", version)["concurrencyToken"] == token["concurrencyToken"]
+    token = call("PUT", version + "/draft", combined)
+    call("PUT", version + "/draft", combined, 409)
+    stored = call("GET", version)["content"]
+    assert dict(stored, profile=original["profile"]) == dict(original, **metadata)
+    assert stored["profile"]["steps"][1]["id"] == step_id
+    assert call("GET", "recipes?search=AMBER&allVersions=true")[0]["id"] == full["id"]
     token = call("POST", version + "/publish", token)
+    call("PUT", version + "/draft", dict(combined, **token), 409)
     copy = call("POST", version + "/duplicate", dict(token, name="Copy"), 201)
     assert copy["recipeId"] != full["recipeId"]
-    assert copy["content"]["ingredients"][0]["fermentationStepId"] == copy["content"]["profile"]["steps"][0]["id"] != step_id
+    assert copy["content"]["ingredients"][0]["fermentationStepId"] == copy["content"]["profile"]["steps"][1]["id"] != step_id
     assert copy["content"]["ingredients"][0]["id"] == copy["content"]["packaging"]["primingIngredientId"] != hop_id
     revision = call("POST", version + "/draft", dict(token, name="Second"), 201)
     assert revision["revisionNumber"] == 2 and revision["recipeId"] == full["recipeId"]

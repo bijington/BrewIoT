@@ -34,6 +34,7 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AuthorizeFolder("/Recipes", "Operate");
     options.Conventions.AllowAnonymousToPage("/SignIn");
     options.Conventions.AllowAnonymousToPage("/Workspace");
+    options.Conventions.AllowAnonymousToPage("/SampleRecipes");
 });
 
 var preview = builder.Environment.IsDevelopment() && builder.Configuration["Preview:Enabled"] == "true";
@@ -93,7 +94,7 @@ app.UseAuthorization();
 app.Use(async (context, next) =>
 {
     if (context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.RazorPages.PageActionDescriptor>()
-        ?.ViewEnginePath == "/Workspace")
+        ?.ViewEnginePath is "/Workspace" or "/SampleRecipes")
     {
         if (!preview || context.Request.Host.Host != "127.0.0.1" ||
             context.Connection.RemoteIpAddress is not { } ip || !System.Net.IPAddress.IsLoopback(ip))

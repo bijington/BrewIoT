@@ -53,25 +53,4 @@ public class DeviceApiClient(HttpClient httpClient)
         var response = await httpClient.DeleteAsync($"/device/{id}", cancellationToken);
         response.EnsureSuccessStatusCode();
     }
-
-    public async Task<Recipe[]> GetRecipesAsync(CancellationToken cancellationToken = default)
-    {
-        List<Recipe> recipes = [];
-
-        await foreach (var recipe in httpClient.GetFromJsonAsAsyncEnumerable<Recipe>("/recipe", cancellationToken))
-        {
-            if (recipe is not null)
-            {
-                recipes.Add(recipe);
-            }
-        }
-
-        return recipes.ToArray();
-    }
-
-    public async Task SaveRecipeAsync(Recipe recipe, CancellationToken cancellationToken = default)
-    {
-        await httpClient.PostAsJsonAsync("/recipe", recipe, cancellationToken);
-    }
 }
-

@@ -24,6 +24,19 @@ public sealed class OperatorClient(HttpClient http)
     public Task<VersionSummary[]> RecipesAsync(int offset = 0, int limit = 25, CancellationToken ct = default) =>
         Get($"recipes?offset={offset}&limit={limit}", Json.VersionSummaryArray, ct);
 
+    public Task<VersionSummary[]> SearchAsync(string search, int offset = 0, CancellationToken ct = default) =>
+        Get($"recipes?allVersions=true&search={Uri.EscapeDataString(search.Trim())}&offset={offset}&limit=20",
+            Json.VersionSummaryArray, ct);
+
+    public Task<RevisionRequest> SaveDraftAsync(Guid id, DraftEdit edit, CancellationToken ct = default) =>
+        Send(HttpMethod.Put, $"versions/{id}/draft", edit, Json.DraftEdit, Json.RevisionRequest, ct);
+
+    public Task CheckProfileAsync(Guid device, FermentationProfileDto profile, CancellationToken ct = default) =>
+        SendEmpty(HttpMethod.Post, $"devices/{device}/check-profile", JsonContent.Create(profile, Json.FermentationProfileDto), ct);
+
+    public Task<BatchDto[]> LinkedBatchesAsync(Guid version, int offset = 0, CancellationToken ct = default) =>
+        Get($"batches?recipeVersionId={version}&offset={offset}&limit=20", Json.BatchDtoArray, ct);
+
     public Task<VersionSummary[]> VersionsAsync(Guid recipeId, int offset = 0, int limit = 25, CancellationToken ct = default) =>
         Get($"recipes/{recipeId}/versions?offset={offset}&limit={limit}", Json.VersionSummaryArray, ct);
 

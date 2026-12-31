@@ -220,12 +220,13 @@ public static class RecipeRules
         Label(v.Notes, nameof(v.Notes), 8000);
     }
 
-    static void Validate(FermentationProfile v)
+    public static void Validate(FermentationProfile v)
     {
         Require(v.Id != Guid.Empty, nameof(v.Id));
         Require(v.Name != null, nameof(v.Name));
         Label(v.Name, nameof(v.Name));
         Label(v.Notes, nameof(v.Notes), 8000);
+        Require(v.Steps.Count <= 32, nameof(v.Steps));
         Ordered(v.Steps, item => item.Order, item => item.Id);
         foreach (var item in v.Steps) Validate(item);
     }
@@ -243,6 +244,9 @@ public static class RecipeRules
         Require(Enum.IsDefined(v.ControlMode), nameof(v.ControlMode));
         Require(Enum.IsDefined(v.TimingMode), nameof(v.TimingMode));
         Require(v.StabilisationSeconds is >= 0, nameof(v.StabilisationSeconds));
-        Require(v.ReachTimeoutSeconds is > 0 or null, nameof(v.ReachTimeoutSeconds));
+        const long max = long.MaxValue / TimeSpan.TicksPerSecond;
+        Require(v.DurationSeconds <= max && v.StabilisationSeconds <= max, nameof(v.DurationSeconds));
+        Require(v.ReachTimeoutSeconds is null || v.ReachTimeoutSeconds is > 0 and <= max &&
+            v.ReachTimeoutSeconds >= v.StabilisationSeconds, nameof(v.ReachTimeoutSeconds));
     }
 }

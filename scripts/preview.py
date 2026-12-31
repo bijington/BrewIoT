@@ -93,6 +93,14 @@ def verify(url):
         raise AssertionError("Unexpected Host accepted")
     except urllib.error.HTTPError as error:
         assert error.code == 404
+    with browser.open(url + "/Recipes", timeout=10) as response:
+        library = response.read().decode()
+        assert "Copper Trail" in library and "/Workspace/Recipes?id=" in library
+    try:
+        browser.open(urllib.request.Request(url + "/Recipes", headers={"Host": "example.invalid"}), timeout=10)
+        raise AssertionError("Forged Host reached the editor")
+    except urllib.error.HTTPError as error:
+        assert error.code == 404
     page = load()
     assert "Copper Trail" in page and "14 d planned" in page
     for asset in ("css/workspace.css", "js/workspace.js"):

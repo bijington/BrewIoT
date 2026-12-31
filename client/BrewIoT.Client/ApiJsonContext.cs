@@ -8,8 +8,6 @@ namespace BrewIoT.Client;
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(Device[]))]
 [JsonSerializable(typeof(DeviceReading[]))]
-[JsonSerializable(typeof(Recipe[]))]
-[JsonSerializable(typeof(Recipe))]
 internal partial class ApiJsonContext : JsonSerializerContext
 {
 }

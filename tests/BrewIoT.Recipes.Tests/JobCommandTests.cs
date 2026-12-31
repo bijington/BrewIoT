@@ -54,8 +54,11 @@ public partial class RecipeTests
         var caps = new Capabilities(1, device, "Test", "1", 1, true, false, -5, 40);
         await Receive(caps);
         await State();
+        await Assert.ThrowsAsync<ArgumentException>(() => runs.CheckProfileAsync(device, version.Profile!, default));
         await Assert.ThrowsAsync<ArgumentException>(Start);
         await Receive(caps with { CanCool = true });
+        await runs.CheckProfileAsync(device, version.Profile!, default);
+        Assert.Empty(await db.Set<OutboxCommand>().ToListAsync());
         await State(revision: 2);
         await Assert.ThrowsAsync<ControllerUnavailableException>(Start);
         await State();

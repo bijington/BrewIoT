@@ -1,0 +1,169 @@
+@using BrewIoT.Shared.Models.V1
+@model BrewIoT.Server.Web.Pages.Recipes.IndexModel
+@{
+    var current = Model.Current;
+    var locked = !Model.Editable;
+    var batch = Model.Selected;
+}
+<link rel="stylesheet" href="~/css/recipes.css" asp-append-version="true" />
+<div class="book">
+@if (Model.Error != null) { <p role="alert" class="alert alert-danger">@Model.Error</p> }
+@if (Model.Notice != null) { <p role="status" class="alert alert-info">@Model.Notice</p> }
+@if (!Model.Create && current == null)
+{
+    <header><h1>Recipes</h1><a class="btn btn-primary" asp-route-create="true">New recipe</a></header>
+    <form method="get" class="rowline">
+        <input type="search" asp-for="Search" placeholder="Search all recipe versions" aria-label="Search versions" maxlength="200"/>
+        <button>Search</button>
+    </form>
+    @foreach (var item in Model.Library)
+    {
+        <a class="recipe-row" asp-route-id="@item.Id"><strong>@item.Name</strong>
+            <span>Version @item.RevisionNumber · @item.Status →</span></a>
+    }
+    @if (Model.Library.Length == 0) { <p>No matching recipes. Create a draft to plan your first profile.</p> }
+    @if (Model.Offset > 0) { <a asp-route-search="@Model.Search" asp-route-offset="@(Model.Offset - 20)">Previous</a> }
+    @if (Model.Library.Length == 20) { <a asp-route-search="@Model.Search" asp-route-offset="@(Model.Offset + 20)">Next</a> }
+}
+else
+{
+    <a asp-page="@(ViewContext.RouteData.Values["page"]?.ToString())">← All recipes</a>
+    <header><h1>@(current?.Content.Name ?? "New recipe")</h1>
+        @if (current != null) { <span>Version @current.RevisionNumber · @current.Status</span> }
+    </header>
+    <script src="~/js/recipes.js" asp-append-version="true" defer></script>
+    <form method="post" asp-page-handler="Edit" id="profile">
+        <p id="dirty" class="alert alert-warning" hidden>Unsaved changes. Update the timeline to preview or save the draft to keep them.</p>
+        <button hidden type="submit" name="command" value="preview" disabled="@locked">Preview</button>
+        <input type="hidden" asp-for="Id"/><input type="hidden" asp-for="Create"/>
+        <input type="hidden" asp-for="Editor.Token"/><input type="hidden" asp-for="Editor.ProfileId"/>
+        <fieldset disabled="@locked" class="fields">
+            <label>Recipe name<input asp-for="Editor.Name" maxlength="200"/></label>
+            <label>Profile name<input asp-for="Editor.ProfileName" maxlength="200"/></label>
+            <label>Description<textarea asp-for="Editor.Description"></textarea></label>
+            <label>Recipe notes<textarea asp-for="Editor.Notes"></textarea></label>
+            <label>Profile notes<textarea asp-for="Editor.ProfileNotes"></textarea></label>
+        </fieldset>
+        <section class="plot">
+            <header><h2>Temperature timeline</h2>
+                @if (Model.Total != null) { <strong>@Model.Total planned</strong> }
+            </header>
+            @if (Model.Points.Length > 0)
+            {
+                <svg viewBox="0 0 800 116" role="img" aria-label="Target temperature by planned hold duration">
+                    @foreach (var point in Model.Points)
+                    {
+                        var x = (int)(point.Start * 800);
+                        var y = 100 - (int)(point.Height * 84);
+                        var previous = Model.Points[Math.Max(0, point.Order - 2)];
+                        <path d="M @x @(100 - (int)(previous.Height * 84)) V @y H @((int)(point.End * 800))" />
+                        <circle cx="@(x + 2)" cy="@y" r="4"/>
+                    }
+                </svg>
+                <div class="legend">
+                    @foreach (var point in Model.Points)
+                    {
+                        var stage = Model.Editor.Stages[point.Order - 1];
+                        <span>@point.Order. @stage.Name · <b>@point.Target °C</b> · @stage.Hold</span>
+                    }
+                </div>
+            }
+            <small>Hold time only. Reaching and stabilising at each target can extend the run.</small>
+        </section>
+        <h2>Fermentation stages</h2>
+        @if (!locked) { <p>Use durations like 7d, 12h, 1h 30m or 60s. From target counts time in band after stabilisation.</p> }
+        @for (var i = 0; i < Model.Editor.Stages.Count; i++)
+        {
+            <fieldset class="stage" disabled="@locked">
+                <header><strong>Stage @(i + 1)</strong>
+                    @if (!locked)
+                    {
+                        <div>
+                            <button name="command" value="up:@i" disabled="@(i == 0)">↑ Up</button>
+                            <button name="command" value="down:@i" disabled="@(i == Model.Editor.Stages.Count - 1)">↓ Down</button>
+                            <button name="command" value="remove:@i">Remove</button>
+                        </div>
+                    }
+                </header>
+                <input asp-for="Editor.Stages[i].Id" type="hidden"/>
+                <div class="fields">
+                    <label>Name<input asp-for="Editor.Stages[i].Name" maxlength="200"/></label>
+                    <label>Phase<select asp-for="Editor.Stages[i].Phase">
+                        <option value="fermentation">Fermentation</option><option value="conditioning">Conditioning</option><option value="coldCrash">Cold crash</option>
+                    </select></label>
+                    <label>Target °C<input asp-for="Editor.Stages[i].Target" inputmode="decimal"/></label>
+                    <label>Hold duration<input asp-for="Editor.Stages[i].Hold"/></label>
+                    <label>Tolerance ± °C<input asp-for="Editor.Stages[i].Tolerance" inputmode="decimal"/></label>
+                    <label>Control<select asp-for="Editor.Stages[i].Mode">
+                        <option value="auto">Auto</option><option value="heat">Heat</option><option value="cool">Cool</option>
+                    </select></label>
+                    <label>Timer<select asp-for="Editor.Stages[i].Timing">
+                        <option value="fromTarget">From target</option><option value="fromStageStart">From stage start</option>
+                    </select></label>
+                    <label>Stabilisation<input asp-for="Editor.Stages[i].Stabilise"/></label>
+                    <label>Reach timeout<input asp-for="Editor.Stages[i].Timeout" placeholder="Optional"/></label>
+                </div>
+            </fieldset>
+        }
+        @if (Model.Devices.Length > 0)
+        {
+            <div class="rowline">
+                <select name="device" aria-label="Controller">@foreach (var d in Model.Devices) { <option value="@d.Id">@d.Name</option> }</select>
+                <button name="command" value="check">Check compatibility</button>
+            </div>
+        }
+        @if (!locked)
+        {
+            <div class="rowline">
+                <button name="command" value="add" disabled="@(Model.Editor.Stages.Count >= 32)">+ Add stage</button>
+                <button name="command" value="preview">Update timeline</button>
+                <button class="primary" name="command" value="save">Save draft</button>
+            </div>
+            @if (Model.Changed) { <p>Preview only. Save this draft before publishing.</p> }
+        }
+    </form>
+    @if (current != null)
+    {
+        <section>
+            <h2>Saved version @current.RevisionNumber</h2>
+            <form method="post" asp-page-handler="Manage" class="rowline">
+                <input type="hidden" name="id" value="@current.Id"/>
+                <input type="hidden" name="token" value="@current.ConcurrencyToken"/>
+                <label>Copy name<input name="copyName" value="@current.Content.Name" maxlength="200"/></label>
+                <button name="command" value="duplicate">Duplicate recipe</button>
+                @if (locked) { <button name="command" value="draft">New draft revision</button> }
+                else if (!Model.Changed) { <button name="command" value="publish">Publish saved version</button> }
+            </form>
+            <details><summary>Archive recipe</summary>
+                <form method="post" asp-page-handler="Manage">
+                    <input type="hidden" name="id" value="@current.Id"/>
+                    <input type="hidden" name="token" value="@current.ConcurrencyToken"/>
+                    <button name="command" value="archive">Archive all revisions</button>
+                </form>
+            </details>
+        </section>
+        @if (locked)
+        {
+            <section>
+                <h2>Batches · Version @current.RevisionNumber</h2>
+                @foreach (var b in Model.Batches)
+                {
+                    <a class="recipe-row" asp-route-id="@current.Id" asp-route-batch="@b.Id">@b.BatchName · @b.BatchNumber <span>@(b.Id == batch?.Id ? "Selected" : "Select →")</span></a>
+                }
+                @if (Model.Offset > 0) { <a asp-route-id="@current.Id" asp-route-offset="@(Model.Offset - 20)">Previous</a> }
+                @if (Model.Batches.Length == 20) { <a asp-route-id="@current.Id" asp-route-offset="@(Model.Offset + 20)">Next</a> }
+                @if (batch != null) { <a asp-route-id="@current.Id">New batch</a> }
+                <form method="post" asp-page-handler="Manage" class="rowline">
+                    <input type="hidden" name="id" value="@current.Id"/>
+                    <input type="hidden" name="batch" value="@batch?.Id"/>
+                    <input type="hidden" name="version" value="@batch?.Version"/>
+                    <label>Batch name<input name="batchName" value="@batch?.BatchName" required maxlength="200"/></label>
+                    <label>Number<input name="number" value="@batch?.BatchNumber"/></label>
+                    <label>Notes<textarea name="notes">@batch?.Notes</textarea></label>
+                    <button name="command" value="batch">@(batch == null ? "Create batch" : "Save batch")</button>
+                </form>
+            </section>
+        }
+    }
+}
+</div>

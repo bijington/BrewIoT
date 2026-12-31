@@ -147,6 +147,37 @@ public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvide
     static string Code<T>(T value) where T : struct, Enum => JsonNamingPolicy.CamelCase.ConvertName(value.ToString());
 
     // Records intent only. Fresh device state and capability checks belong to the caller.
+    static Wire.Capabilities ReadCapabilities(Controller device)
+    {
+        try
+        {
+            return (Wire.Capabilities)Wire.MqttWire.ReadReport(Wire.Channel.Capabilities,
+                Wire.Topics.For(device.Id, Wire.Channel.Capabilities), 1, false, Encoding.UTF8.GetBytes(device.CapabilitiesJson));
+        }
+        catch (JsonException) { throw new ControllerUnavailableException(); }
+    }
+
+    public async Task CheckProfileAsync(Guid id, FermentationProfile profile, CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var device = await db.Set<Controller>().SingleOrDefaultAsync(d => d.Id == id && d.ArchivedUtc == null &&
+            d.ProtocolVersion == 1, ct) ?? throw new ControllerUnavailableException();
+        ExecutionSteps(profile, ReadCapabilities(device));
+    }
+
+    static Wire.FermentationStep[] ExecutionSteps(FermentationProfile profile, Wire.Capabilities? caps)
+    {
+        RecipeRules.Validate(profile);
+        if (profile.Steps.Count == 0) throw new ArgumentException("Add at least one stage.");
+        var steps = profile.Steps.Select(s => new Wire.FermentationStep(s.Order, s.Name, Code(s.Phase),
+            s.TargetC, s.ToleranceC, Code(s.ControlMode), Code(s.TimingMode), s.DurationSeconds,
+            s.StabilisationSeconds, s.ReachTimeoutSeconds, Guid.NewGuid())).ToArray();
+        if (caps != null && steps.Any(step => step.TargetC <= caps.MinimumC || step.TargetC >= caps.MaximumC ||
+            step.ControlMode != "cool" && !caps.CanHeat || step.ControlMode != "heat" && !caps.CanCool))
+            throw new ArgumentException("The device cannot run every stage.");
+        return steps;
+    }
+
     public Task<ControllerJob> QueueStartAsync(Guid deviceId, Guid batchId, int installedRevision,
         Guid commandId, DateTimeOffset expiresUtc, CancellationToken ct = default) =>
         QueueAsync(deviceId, batchId, installedRevision, commandId, expiresUtc, null, default, ct);
@@ -168,12 +199,7 @@ public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvide
                 state.PolicyRevision != policy.RevisionNumber || policy.AcknowledgedUtc == null || device.ProtocolVersion != 1)
                 throw new ControllerUnavailableException();
             installedRevision = state.PolicyRevision;
-            try
-            {
-                capabilities = (Wire.Capabilities)Wire.MqttWire.ReadReport(Wire.Channel.Capabilities,
-                    Wire.Topics.For(deviceId, Wire.Channel.Capabilities), 1, false, Encoding.UTF8.GetBytes(device.CapabilitiesJson));
-            }
-            catch (JsonException) { throw new ControllerUnavailableException(); }
+            capabilities = ReadCapabilities(device);
         }
         if (batch.Status == BatchStatus.Completed || policy.RevisionNumber != installedRevision ||
             policy.AcknowledgedUtc == null || device.ProtocolVersion != 1)
@@ -186,16 +212,7 @@ public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvide
 
         var now = clock.GetUtcNow();
         var id = Guid.NewGuid();
-        var steps = profile.Steps.Select(s => new Wire.FermentationStep(s.Order, s.Name, Code(s.Phase),
-            s.TargetC, s.ToleranceC, Code(s.ControlMode), Code(s.TimingMode), s.DurationSeconds,
-            s.StabilisationSeconds, s.ReachTimeoutSeconds, Guid.NewGuid())).ToArray();
-        if (capabilities is { } caps && steps.Any(step => step.TargetC <= caps.MinimumC || step.TargetC >= caps.MaximumC ||
-            step.ControlMode != "cool" && !caps.CanHeat || step.ControlMode != "heat" && !caps.CanCool))
-            throw new ArgumentException("The device cannot run every stage.");
-        const long maxSeconds = long.MaxValue / TimeSpan.TicksPerSecond;
-        if (steps.Any(s => s.DurationSeconds > maxSeconds || s.StabilisationSeconds > maxSeconds ||
-            s.ReachTimeoutSeconds > maxSeconds || s.ReachTimeoutSeconds < s.StabilisationSeconds))
-            throw new ArgumentException("Stage timing exceeds the controller limits.");
+        var steps = ExecutionSteps(profile, capabilities);
         var command = new Wire.StartJobCommand(1, "startJob", commandId, deviceId, id, batchId, version.Id,
             profile.Id, policy.RevisionNumber, now, expiresUtc, steps);
         string payload;
