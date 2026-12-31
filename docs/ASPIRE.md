@@ -41,3 +41,5 @@ With this checkout's AppHost stopped, run `python3 scripts/smoke-aspire.py` from
 Development-only `/alive` tests the process and `/health` reports readiness. Expect HTTP 503 on the API when MQTT is disconnected and on the website during API outages. Both recover without restarting the dependent process. To check metrics, load the Recipes page, then select Metrics in the dashboard and inspect `http.server.request.duration` for both services. Metrics are separate from the CLI log and trace export.
 
 The [BIOT-012 smoke checks](MQTT.md#verification) also exercise device-specific ACLs, Last Will and heartbeat recovery. The [BIOT-013 checks](DISPATCH.md) exercise outbox delivery and persisted reports.
+
+See [monitoring](MONITORING.md) for MQTT logs, traces and metrics in Aspire.

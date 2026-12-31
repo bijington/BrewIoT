@@ -57,6 +57,16 @@ def verify(base, operator, reader):
     device = call("POST", "devices", dict(name="Tank", platform="Pi", firmwareVersion="1", protocolVersion=1), 201)
     devices = "devices/" + device["id"]
     assert call("GET", devices) == device
+    call("POST", "live/negotiate?negotiateVersion=1", status=401, token=None)
+    call("POST", "live/negotiate?negotiateVersion=1", status=401, token="wrong")
+    snapshot = call("GET", devices + "/snapshot", token=reader)
+    assert not snapshot["online"] and snapshot["report"] is None and snapshot["latest"] is None
+    period = "?from=2026-01-01T00:00:00Z&to=2026-01-02T00:00:00Z"
+    assert call("GET", devices + "/readings" + period) == []
+    call("GET", devices + "/readings" + period + "&limit=101", status=422)
+    call("GET", devices + "/buckets" + period + "&minutes=1", status=422)
+    assert call("GET", devices + "/buckets" + period + "&minutes=5") == []
+    call("GET", f"jobs/{uuid.uuid4()}/events", status=404)
     call("GET", devices + "/availability", status=401, token=None)
     availability = call("GET", devices + "/availability", token=reader)
     assert availability["deviceId"] == device["id"] and availability["online"] is False

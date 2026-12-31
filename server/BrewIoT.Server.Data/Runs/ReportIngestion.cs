@@ -15,15 +15,16 @@ public sealed partial class DispatchStore
     }
 
     // Only live state can trigger a send. History replay never changes the current projection.
-    public async Task ReceiveAsync(Guid connection, IDeviceMessage report, bool retained,
+    public async Task<bool> ReceiveAsync(Guid connection, IDeviceMessage report, bool retained,
         Func<IDeviceCommand, Guid?, CancellationToken, Task> publish, CancellationToken ct)
     {
-        if (retained) return;
+        if (retained) return false;
         if (report is DeviceState) await sendGate.WaitAsync(ct);
         try
         {
-            var command = await ApplyAsync(connection, report, ct);
+            var (committed, command) = await ApplyAsync(connection, report, ct);
             if (command != null) await publish(command, (report as DeviceState)?.JobId, ct);
+            return committed;
         }
         finally
         {
@@ -31,12 +32,12 @@ public sealed partial class DispatchStore
         }
     }
 
-    async Task<IDeviceCommand?> ApplyAsync(Guid connection, IDeviceMessage report, CancellationToken ct)
+    async Task<(bool, IDeviceCommand?)> ApplyAsync(Guid connection, IDeviceMessage report, CancellationToken ct)
     {
         var id = report.DeviceId;
         await using var db = await factory.CreateDbContextAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        if (!await LockAsync(db, id, ct)) return null;
+        if (!await LockAsync(db, id, ct)) return (false, null);
         var contact = await db.Set<DeviceContact>().FindAsync([id], ct);
         var now = clock.GetUtcNow();
         bool Fresh(DateTimeOffset stamp) => stamp <= now.AddSeconds(5) && now - stamp < timeout;
@@ -55,7 +56,7 @@ public sealed partial class DispatchStore
                 {
                     if (h.Timestamp < contact.PulseUtc || (h.SessionId == contact.SessionId
                         ? contact.Disconnected || h.BootId != contact.BootId || h.Sequence <= contact.HeartbeatSequence
-                        : h.Timestamp == contact.PulseUtc)) return null;
+                        : h.Timestamp == contact.PulseUtc)) return (false, null);
                     if (h.BootId != contact.BootId)
                     {
                         contact.StateSequence = contact.ReadingSequence = -1;
@@ -85,13 +86,13 @@ public sealed partial class DispatchStore
             case DeviceEvent e:
                 if (!await ReferencesAsync(db, id, e.JobId, e.StageId, ct) ||
                     await db.Set<JobEvent>().AnyAsync(x => x.Id == e.EventId ||
-                        (x.DeviceId == id && x.BootId == e.BootId && x.EventSequence == e.Sequence), ct)) return null;
+                        (x.DeviceId == id && x.BootId == e.BootId && x.EventSequence == e.Sequence), ct)) return (false, null);
                 db.Add(new JobEvent(e.EventId, e.JobId, id, e.BootId, e.Sequence, e.EventType, e.Timestamp, now, Payload()));
                 break;
             case Acknowledgement a:
                 var row = await db.Set<OutboxCommand>().SingleOrDefaultAsync(c => c.CommandId == a.CommandId &&
                     c.DeviceId == id && c.JobId == a.JobId && c.Attempts > 0 && c.AcknowledgedUtc == null, ct);
-                if (row == null || a.Timestamp < row.CreatedUtc || a.Timestamp > now.AddSeconds(5)) return null;
+                if (row == null || a.Timestamp < row.CreatedUtc || a.Timestamp > now.AddSeconds(5)) return (false, null);
                 db.Entry(row).CurrentValues.SetValues(row with
                 {
                     AcknowledgedUtc = now, Status = a.Accepted ? CommandStatus.Accepted : CommandStatus.Rejected,
@@ -113,7 +114,7 @@ public sealed partial class DispatchStore
                 break;
             case Telemetry t when Live(t.BootId):
                 if (t.Sequence <= contact!.ReadingSequence || !await ReferencesAsync(db, id, t.JobId, t.StageId, ct))
-                    return null;
+                    return (false, null);
                 contact.ReadingSequence = t.Sequence;
                 db.Add(new ControllerReading(Guid.NewGuid(), id, t.BootId, t.Sequence, t.SampledUtc, now, t.LiquidC,
                     t.AmbientC, t.TargetC, t.HeatingTenThousandths / 10000m, t.CoolingTenThousandths / 10000m,
@@ -122,18 +123,18 @@ public sealed partial class DispatchStore
             case DeviceState state when Live(state.BootId) && Fresh(state.Timestamp):
                 if (state.Sequence <= contact!.StateSequence || state.EventId == contact.StateEventId ||
                     state.Timestamp < contact.StateUtc || state.Timestamp < contact.PulseUtc && contact.StateJson == null ||
-                    !await ReferencesAsync(db, id, state.JobId, state.StageId, ct)) return null;
+                    !await ReferencesAsync(db, id, state.JobId, state.StageId, ct)) return (false, null);
                 contact.StateSequence = state.Sequence;
                 contact.StateEventId = state.EventId;
                 contact.StateUtc = state.Timestamp;
                 contact.StateJson = Payload();
                 next = await ReconcileAsync(db, state, now, ct);
                 break;
-            default: return null;
+            default: return (false, null);
         }
         await db.SaveRunAsync(ct);
         await tx.CommitAsync(ct);
-        return next;
+        return (true, next);
     }
 
     static async Task<bool> ReferencesAsync(BrewContext db, Guid id, Guid? job, Guid? stage, CancellationToken ct) =>

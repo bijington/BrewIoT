@@ -36,3 +36,5 @@ Supply the current concurrencyToken on recipe and policy mutations. Batch and de
 ## Verification
 
 Build BrewIoT.Server.slnf, run both test projects and follow [database smoke instructions](DATABASE.md) on temporary SQLite and disposable PostgreSQL. Smoke tests use ephemeral role tokens. They verify access control, draft preservation, remapped links, stale and archived edits, policy intent and blocked job requests.
+
+See [monitoring](MONITORING.md#read-contract) for the v1 snapshot, history and SignalR contracts.

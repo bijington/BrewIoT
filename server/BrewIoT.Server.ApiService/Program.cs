@@ -26,6 +26,13 @@ builder.Services.AddScoped<RecipeStore>();
 builder.Services.AddScoped<RunStore>();
 var freshness = builder.Configuration.GetValue("Broker:HeartbeatTimeoutSeconds", 30);
 if (freshness is < 10 or > 300) throw new InvalidOperationException("Heartbeat timeout outside 10–300 seconds.");
+var retention = builder.Configuration.GetValue("History:RetentionDays", 90);
+if (retention is < 1 or > 3650) throw new InvalidOperationException("History retention outside 1–3650 days.");
+builder.Services.AddSingleton(new MonitoringSettings(TimeSpan.FromSeconds(freshness), TimeSpan.FromDays(retention)));
+builder.Services.AddSingleton<HistoryStore>();
+builder.Services.AddSingleton<Snapshots>();
+builder.Services.AddHostedService<MonitoringWorker>();
+builder.Services.AddSignalR(options => options.MaximumReceiveMessageSize = 4096);
 builder.Services.AddSingleton(sp => new DispatchStore(databaseFactory, sp.GetRequiredService<TimeProvider>(),
     TimeSpan.FromSeconds(freshness)));
 
@@ -89,6 +96,7 @@ app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapOperatorApi();
+app.MapHub<MonitoringHub>(BrewIoT.Shared.Models.V1.Monitoring.HubPath).RequireAuthorization();
 
 app.MapDefaultEndpoints();
 app.MapControllers();

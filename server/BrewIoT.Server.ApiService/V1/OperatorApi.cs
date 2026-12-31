@@ -36,6 +36,7 @@ internal static partial class OperatorApi
             return Results.NoContent();
         });
         MapResources(api, write);
+        MapMonitoring(api);
     }
 
     static async ValueTask<object?> Errors(EndpointFilterInvocationContext context, EndpointFilterDelegate next)

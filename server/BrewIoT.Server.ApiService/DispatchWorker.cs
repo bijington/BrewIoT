@@ -11,7 +11,7 @@ internal sealed class DispatchWorker(DispatchStore store, TimeProvider clock, IL
 
     public void Enqueue(Guid session, Telemetry reading)
     {
-        if (!readings.Writer.TryWrite((session, reading))) logger.LogDebug("Telemetry queue full");
+        if (!readings.Writer.TryWrite((session, reading))) DeviceDiagnostics.Dropped.Add(1);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -23,8 +23,12 @@ internal sealed class DispatchWorker(DispatchStore store, TimeProvider clock, IL
             {
                 await store.SweepAsync(stoppingToken);
                 for (var count = 0; count < 32 && readings.Reader.TryRead(out var item); count++)
-                    await store.ReceiveAsync(item.Session, item.Reading, false,
-                        (_, _, _) => throw new InvalidOperationException("Telemetry cannot dispatch."), stoppingToken);
+                {
+                    using var span = DeviceDiagnostics.Start(item.Reading);
+                    if (await store.ReceiveAsync(item.Session, item.Reading, false,
+                        (_, _, _) => throw new InvalidOperationException("Telemetry cannot dispatch."), stoppingToken))
+                        DeviceDiagnostics.Committed(item.Reading, clock.GetUtcNow(), logger);
+                }
             }
             catch (Exception error) when (error is System.Data.Common.DbException or Microsoft.EntityFrameworkCore.DbUpdateException)
             {

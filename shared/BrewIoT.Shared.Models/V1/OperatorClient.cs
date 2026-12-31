@@ -68,6 +68,23 @@ public sealed class OperatorClient(HttpClient http)
 
     public Task<DeviceDto> DeviceAsync(Guid id, CancellationToken ct = default) => Get($"devices/{id}", Json.DeviceDto, ct);
 
+    public Task<DeviceSnapshot> SnapshotAsync(Guid id, CancellationToken ct = default) =>
+        Get($"devices/{id}/snapshot", Json.DeviceSnapshot, ct);
+
+    static string Period(DateTimeOffset from, DateTimeOffset to) =>
+        FormattableString.Invariant($"from={from.UtcDateTime:O}&to={to.UtcDateTime:O}");
+
+    public Task<SampleDto[]> ReadingsAsync(Guid id, DateTimeOffset from, DateTimeOffset to,
+        int offset = 0, int limit = 25, CancellationToken ct = default) =>
+        Get($"devices/{id}/readings?{Period(from, to)}&offset={offset}&limit={limit}", Json.SampleDtoArray, ct);
+
+    public Task<ReadingBucket[]> BucketsAsync(Guid id, DateTimeOffset from, DateTimeOffset to,
+        int minutes, CancellationToken ct = default) =>
+        Get($"devices/{id}/buckets?{Period(from, to)}&minutes={minutes}", Json.ReadingBucketArray, ct);
+
+    public Task<EventDto[]> EventsAsync(Guid jobId, int offset = 0, int limit = 25, CancellationToken ct = default) =>
+        Get($"jobs/{jobId}/events?offset={offset}&limit={limit}", Json.EventDtoArray, ct);
+
     public Task<DeviceDto> RegisterAsync(DeviceCreate input, CancellationToken ct = default) =>
         Send(HttpMethod.Post, "devices", input, Json.DeviceCreate, Json.DeviceDto, ct);
 

@@ -47,4 +47,8 @@ public sealed record StartRequest(Guid DeviceId, Guid BatchId);
 [JsonSerializable(typeof(PolicyEdit))]
 [JsonSerializable(typeof(PolicyDto))]
 [JsonSerializable(typeof(StartRequest))]
+[JsonSerializable(typeof(DeviceSnapshot))]
+[JsonSerializable(typeof(SampleDto[]))]
+[JsonSerializable(typeof(ReadingBucket[]))]
+[JsonSerializable(typeof(EventDto[]))]
 public partial class OperatorJson : JsonSerializerContext;

@@ -141,5 +141,24 @@ public partial class RecipeTests
         Assert.Equal(2, await db.Set<ControllerJob>().CountAsync());
         Assert.Equal(2, await db.Set<OutboxCommand>().CountAsync());
         Assert.Equal(3, await db.Set<DevicePolicy>().CountAsync());
+
+        var history = new HistoryStore(factory);
+        var start = reading.SampledUtc;
+        for (var i = 1; i <= 3; i++)
+            await store.AppendHistoryAsync(reading with
+            {
+                Id = Guid.NewGuid(), Sequence = i + 1, SampledUtc = start.AddSeconds(i * 20),
+                LiquidC = i == 1 ? 1.123m : null, FaultFlags = i == 2 ? 1 : 0
+            }, null);
+        var buckets = await history.SummarizeAsync(device.Id, start, start.AddMinutes(3), 1, default);
+        Assert.Equal(2, buckets.Count);
+        Assert.Equal(new ReadingSummary(start, 3, 2, -0.123m, 0.5m, 1.123m, 20.001m, true), buckets[0]);
+        Assert.Null(buckets[1].Mean);
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            history.SummarizeAsync(device.Id, start, start.AddDays(1), 1, default));
+        Assert.Equal(3, await history.PruneAsync(device.Id, start.AddMinutes(1), default));
+        Assert.Equal(0, await history.PruneAsync(device.Id, start.AddMinutes(1), default));
+        Assert.Equal(start.AddMinutes(1), (await db.Set<ControllerReading>().SingleAsync()).SampledUtc);
+        Assert.Equal(3, await db.Set<JobEvent>().CountAsync());
     }
 }

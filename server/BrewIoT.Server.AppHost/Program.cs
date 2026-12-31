@@ -18,6 +18,15 @@ var apiService = builder.AddDotnetProject("apiservice", "../BrewIoT.Server.ApiSe
     .WithHttpHealthCheck("/health", endpointName: "http")
     .WaitFor(broker);
 
+if (builder.Configuration["Parameters:monitor-reader"] != null)
+    apiService.WithEnvironment("Authentication__ReaderToken", builder.AddParameter("monitor-reader", secret: true));
+
+// Optional isolated smoke receiver. Keep normal metrics on Aspire's configured OTLP endpoint.
+if (ushort.TryParse(builder.Configuration["Smoke:MetricsPort"], out var port) && port > 0)
+    apiService.WithEnvironment("OTEL_EXPORTER_OTLP_METRICS_ENDPOINT", "http://127.0.0.1:" + port + "/v1/metrics")
+        .WithEnvironment("OTEL_EXPORTER_OTLP_METRICS_PROTOCOL", "http/protobuf")
+        .WithEnvironment("OTEL_METRIC_EXPORT_INTERVAL", "2000");
+
 if (provider.Equals("Postgres", StringComparison.OrdinalIgnoreCase))
     apiService.WithReference(builder.AddConnectionString("BrewDb"));
 else if (provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))

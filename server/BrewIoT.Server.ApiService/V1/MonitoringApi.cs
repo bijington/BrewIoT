@@ -1,0 +1,116 @@
+using System.Runtime.CompilerServices;
+using System.Text;
+using BrewIoT.Device.Contracts.V1;
+using BrewIoT.Server.Data.Contexts;
+using BrewIoT.Server.Data.Runs;
+using BrewIoT.Shared.Models.V1;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BrewIoT.Server.ApiService.V1;
+
+internal static partial class OperatorApi
+{
+    static void MapMonitoring(RouteGroupBuilder api)
+    {
+        api.MapGet("/devices/{id:guid}/snapshot", async (Guid id, Snapshots snapshots, CancellationToken ct) =>
+            await snapshots.ReadAsync(id, ct) ?? throw new KeyNotFoundException());
+
+        api.MapGet("/devices/{id:guid}/readings", async (Guid id, DateTimeOffset from, DateTimeOffset to,
+            int? offset, int? limit, BrewContext db, CancellationToken ct) =>
+        {
+            Range(from, to);
+            if (to - from > TimeSpan.FromDays(1)) throw new ArgumentException("Use buckets for ranges over one day.");
+            await RequireDevice(db, id, ct);
+            return await db.Set<ControllerReading>().AsNoTracking()
+                .Where(r => r.DeviceId == id && r.SampledUtc >= from && r.SampledUtc < to)
+                .OrderBy(r => r.SampledUtc).ThenBy(r => r.Id).Page(offset, limit)
+                .Select(r => Sample(r)).ToArrayAsync(ct);
+        });
+
+        api.MapGet("/devices/{id:guid}/buckets", async (Guid id, DateTimeOffset from, DateTimeOffset to,
+            int minutes, BrewContext db, HistoryStore history, CancellationToken ct) =>
+        {
+            Range(from, to);
+            await RequireDevice(db, id, ct);
+            var buckets = await history.SummarizeAsync(id, from, to, minutes, ct);
+            return buckets.Select(b => new ReadingBucket(b.Start, b.Count, b.LiquidCount,
+                b.Minimum, b.Mean, b.Maximum, b.Target, b.HasFault)).ToArray();
+        });
+
+        api.MapGet("/jobs/{id:guid}/events", async (Guid id, int? offset, int? limit, BrewContext db, CancellationToken ct) =>
+        {
+            if (!await db.Set<ControllerJob>().AnyAsync(j => j.Id == id, ct)) throw new KeyNotFoundException();
+            return await db.Set<JobEvent>().Where(e => e.JobId == id).OrderBy(e => e.OccurredUtc).ThenBy(e => e.Id)
+                .Page(offset, limit).Select(e => new EventDto(e.Id, e.DeviceId, e.JobId, e.BootId, e.EventSequence,
+                    e.OccurredUtc, e.ReceivedUtc, e.EventType)).ToArrayAsync(ct);
+        });
+    }
+
+    static void Range(DateTimeOffset from, DateTimeOffset to)
+    {
+        if (from.Offset != TimeSpan.Zero || to.Offset != TimeSpan.Zero || from >= to)
+            throw new ArgumentException("Supply an increasing UTC range.");
+    }
+
+    static async Task RequireDevice(BrewContext db, Guid id, CancellationToken ct)
+    {
+        if (!await db.Set<Controller>().AnyAsync(d => d.Id == id, ct)) throw new KeyNotFoundException();
+    }
+
+    internal static SampleDto Sample(ControllerReading r) => new(r.BootId, r.Sequence, r.SampledUtc, r.JobId,
+        r.StageId, r.LiquidC, r.AmbientC, r.TargetC, r.HeatingOutput, r.CoolingOutput, r.FaultFlags);
+}
+
+internal sealed class Snapshots(IDbContextFactory<BrewContext> factory, TimeProvider clock,
+    MonitoringSettings settings, IServiceProvider services)
+{
+    public Guid? Connection => services.GetService<BrokerConnection>()?.Connection;
+
+    public async Task<DeviceSnapshot?> ReadAsync(Guid id, CancellationToken ct)
+    {
+        await using var db = await factory.CreateDbContextAsync(ct);
+        var row = await (from d in db.Set<Controller>().AsNoTracking()
+                         where d.Id == id
+                         join c in db.Set<DeviceContact>() on d.Id equals c.DeviceId into contacts
+                         from contact in contacts.DefaultIfEmpty()
+                         join l in db.Set<ActiveDeviceJob>() on d.Id equals l.DeviceId into leases
+                         from lease in leases.DefaultIfEmpty()
+                         join j in db.Set<ControllerJob>() on lease.JobId equals j.Id into jobs
+                         from job in jobs.DefaultIfEmpty()
+                         select new { d.ArchivedUtc, d.LastSeenUtc, contact, Job = (Guid?)job.Id,
+                             Intent = (RequestedState?)job.RequestedState }).SingleOrDefaultAsync(ct);
+        if (row == null) return null;
+        var latest = await db.Set<ControllerReading>().AsNoTracking().Where(r => r.DeviceId == id)
+            .OrderByDescending(r => r.SampledUtc).ThenByDescending(r => r.Id).FirstOrDefaultAsync(ct);
+        var now = clock.GetUtcNow();
+        var online = row.ArchivedUtc == null && row.contact?.Online(Connection, now, settings.Timeout) == true;
+        ReportDto? report = null;
+        if (online && row.contact is { StateJson: string json, StateUtc: { } stamp } && now - stamp < settings.Timeout)
+        {
+            var state = (DeviceState)MqttWire.ReadReport(Channel.State, Topics.For(id, Channel.State), 1, false,
+                Encoding.UTF8.GetBytes(json));
+            report = new(state.BootId, state.Sequence, state.Timestamp, state.Status, state.JobId, state.StageId,
+                state.AccumulatedHoldSeconds, state.FaultFlags, state.PolicyRevision);
+        }
+        return new(id, online, row.LastSeenUtc, row.Job, row.Intent?.ToString(), report,
+            latest == null ? null : OperatorApi.Sample(latest));
+    }
+}
+
+// Each stream starts with a complete projection. Slow readers naturally coalesce intermediate changes.
+internal sealed class MonitoringHub(Snapshots snapshots, TimeProvider clock) : Hub
+{
+    [HubMethodName(Monitoring.Stream)]
+    public async IAsyncEnumerable<DeviceSnapshot> Watch(Guid id, [EnumeratorCancellation] CancellationToken ct)
+    {
+        DeviceSnapshot? last = null;
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2), clock);
+        do
+        {
+            var snapshot = await snapshots.ReadAsync(id, ct) ?? throw new HubException("Device unavailable.");
+            if (snapshot != last) yield return snapshot;
+            last = snapshot;
+        } while (await timer.WaitForNextTickAsync(ct));
+    }
+}

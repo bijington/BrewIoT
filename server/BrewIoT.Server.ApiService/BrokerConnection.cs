@@ -23,7 +23,15 @@ internal sealed class BrokerConnection(IConfiguration config, ILogger<BrokerConn
     {
         if (current?.Client != client) throw new IOException("Session ended.");
         MqttWire.ValidateDelivery(command, command.DeviceId, activeJob, clock.GetUtcNow());
-        await PublishAsync(client, MqttWire.Encode(command), ct);
+        using var span = DeviceDiagnostics.Start(command);
+        try { await PublishAsync(client, MqttWire.Encode(command), ct); }
+        catch
+        {
+            span?.SetStatus(System.Diagnostics.ActivityStatusCode.Error);
+            DeviceDiagnostics.Errors.Add(1, new KeyValuePair<string, object?>("operation", "publish"));
+            logger.LogWarning("Publish failed for device {DeviceId} command {CommandId}", command.DeviceId, command.CommandId);
+            throw;
+        }
     }
 
     static async Task PublishAsync(IMqttClient client, Publication packet, CancellationToken ct)
@@ -51,13 +59,15 @@ internal sealed class BrokerConnection(IConfiguration config, ILogger<BrokerConn
                 worker.Enqueue(session, reading);
                 return;
             }
+            using var span = DeviceDiagnostics.Start(message);
             if (message is DeviceHeartbeat pulse)
             {
                 if (responder.Reply(pulse) is not { } reply) return;
                 await PublishAsync(client, MqttWire.Encode(reply), ct);
             }
-            await store.ReceiveAsync(session, message, packet.Retain,
-                (command, job, token) => PublishCommandAsync(client, command, job, token), ct);
+            if (await store.ReceiveAsync(session, message, packet.Retain,
+                (command, job, token) => PublishCommandAsync(client, command, job, token), ct))
+                DeviceDiagnostics.Committed(message, clock.GetUtcNow(), logger);
         }
         catch (JsonException)
         {
@@ -67,6 +77,7 @@ internal sealed class BrokerConnection(IConfiguration config, ILogger<BrokerConn
             or OperationCanceledException or TimeoutException or System.Data.Common.DbException
             or Microsoft.EntityFrameworkCore.DbUpdateException)
         {
+            DeviceDiagnostics.Errors.Add(1, new KeyValuePair<string, object?>("operation", "receive"));
             args.AutoAcknowledge = false;
             logger.LogWarning("MQTT processing interrupted ({ErrorType})", e.GetType().Name);
             disconnected.TrySetResult();
@@ -124,6 +135,7 @@ internal sealed class BrokerConnection(IConfiguration config, ILogger<BrokerConn
                 var result = await client.SubscribeAsync(subscription.Build(), deadline.Token);
                 if (!result.Items.Select(i => (int)i.ResultCode).SequenceEqual(Reports.Select(c => Topics.Rule(c).Qos)))
                     throw new IOException("Device subscription refused.");
+                DeviceDiagnostics.Connections.Add(1);
                 current = new Session(client, session);
                 logger.LogInformation("MQTT session connected");
                 var since = clock.GetTimestamp();
@@ -135,6 +147,7 @@ internal sealed class BrokerConnection(IConfiguration config, ILogger<BrokerConn
             catch (Exception error) when (error is MQTTnet.Exceptions.MqttCommunicationException or IOException
                 or TimeoutException or OperationCanceledException or System.Security.Authentication.AuthenticationException)
             {
+                DeviceDiagnostics.Errors.Add(1, new KeyValuePair<string, object?>("operation", "connect"));
                 logger.LogWarning("MQTT connection failed ({ErrorType})", error.GetType().Name);
             }
             finally { current = null; }
