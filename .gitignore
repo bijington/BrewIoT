@@ -443,3 +443,8 @@ _UpgradeReport_Files/
 Thumbs.db
 Desktop.ini
 .DS_Store
+# Local controller credentials and SQLite sidecars
+wifi.config.yaml
+*.db-wal
+*.db-shm
+*.db-journal
