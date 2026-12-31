@@ -2,6 +2,8 @@ using System;
 
 namespace BrewIoT.Device.Core
 {
+    public enum RegulationMode { Auto, Heat, Cool }
+
     [Flags]
     public enum ControlFault
     {
@@ -19,8 +21,12 @@ namespace BrewIoT.Device.Core
         readonly IControlWatchdog watchdog;
         readonly ControlLimits limits;
         TimeSpan changed, lastTick;
-        TimeSpan? lastSample;
+        TemperatureSample? lastSample;
         long generation;
+        RegulationMode mode;
+        public ControlLimits Limits => limits;
+        public IClock Clock => clock;
+        public TemperatureSample? LastValidatedSample { get { lock (gate) return lastSample; } }
         bool enabled;
         ControlFault fault;
         ThermalDemand demand;
@@ -43,13 +49,15 @@ namespace BrewIoT.Device.Core
             ShutDown(ControlFault.None);
         }
 
-        public bool Start(double targetC)
+        public bool Start(double targetC, RegulationMode mode = RegulationMode.Auto)
         {
             lock (gate)
             {
                 if (enabled || fault != ControlFault.None) return false;
                 try
                 {
+                    if (!Enum.IsDefined(typeof(RegulationMode), mode)) return ShutDown(ControlFault.InvalidTarget);
+                    this.mode = mode;
                     lastTick = clock.MonotonicElapsed;
                     if (lastTick < changed) return ShutDown(ControlFault.Clock);
                     enabled = true;
@@ -72,7 +80,7 @@ namespace BrewIoT.Device.Core
             if (!sample.HasValue) return ControlFault.InvalidSample;
             var s = sample.Value;
             if (!double.IsFinite(s.Celsius) || s.SampledAt < TimeSpan.Zero || s.SampledAt > now ||
-                s.SampledAt < lastSample || now - s.SampledAt >= limits.SampleLifetime)
+                s.SampledAt < lastSample?.SampledAt || now - s.SampledAt >= limits.SampleLifetime)
                 return ControlFault.InvalidSample;
             return limits.InRange(s.Celsius) ? ControlFault.None : ControlFault.TemperatureLimit;
         }
@@ -96,7 +104,7 @@ namespace BrewIoT.Device.Core
                     if (now - lastTick >= limits.WatchdogTimeout) return ShutDown(ControlFault.Watchdog);
                     var invalid = Validate(sample, now);
                     if (invalid != ControlFault.None) return ShutDown(invalid);
-                    lastSample = sample.SampledAt;
+                    lastSample = sample;
                     var requested = regulator.Calculate(sample, targetC, now).SignedFraction;
                     // A slow or reentrant adapter may have consumed the remaining deadline.
                     if (!enabled) return false;
@@ -108,7 +116,8 @@ namespace BrewIoT.Device.Core
                     var remaining = limits.SampleLifetime - (now - sample.SampledAt);
                     watchdog.Feed(remaining < limits.WatchdogTimeout ? remaining : limits.WatchdogTimeout);
                     if (!enabled) return false;
-                    var next = Math.Clamp(requested, -limits.CoolLimit, limits.HeatLimit);
+                    var next = Math.Clamp(requested, mode == RegulationMode.Heat ? 0 : -limits.CoolLimit,
+                        mode == RegulationMode.Cool ? 0 : limits.HeatLimit);
                     var previous = demand.SignedFraction;
                     if (previous == 0 && now - changed < limits.MinimumOff) next = 0;
                     if (previous != 0 && Math.Sign(previous) != Math.Sign(next))
@@ -155,6 +164,7 @@ namespace BrewIoT.Device.Core
             fault |= cause;
             error = exception ?? error;
             demand = default;
+            lastSample = null;
             try { output.Stop(); }
             catch (Exception ex)
             {
@@ -168,7 +178,6 @@ namespace BrewIoT.Device.Core
                 watchdog.Disarm();
                 regulator.Reset();
                 changed = clock.MonotonicElapsed;
-                lastSample = null;
             }
             catch (Exception ex)
             {

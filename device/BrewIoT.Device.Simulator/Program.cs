@@ -3,11 +3,13 @@ using BrewIoT.Device.Contracts.V1;
 using BrewIoT.Device.Core;
 using BrewIoT.Device.Simulator;
 
+if (args is ["profile"]) return await ProfileDemo.RunAsync();
+
 if (args.Length > 3 || !int.TryParse(args.ElementAtOrDefault(0) ?? "12", out var steps) || steps is < 1 or > 86400 ||
     !int.TryParse(args.ElementAtOrDefault(1) ?? "10", out var seconds) || seconds is < 1 or > 3600 ||
     (args.Length == 3 && args[2] is not ("probe" or "offline")))
 {
-    Console.Error.WriteLine("Usage: simulator [steps 1..86400] [seconds-per-step 1..3600] [probe|offline]");
+    Console.Error.WriteLine("Usage: simulator profile | [steps 1..86400] [seconds-per-step 1..3600] [probe|offline]");
     return 2;
 }
 
