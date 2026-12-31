@@ -32,6 +32,7 @@ public sealed record JobStageDto(Guid Id, int Order, Guid SourceStepId, string S
     DateTimeOffset? StartedUtc, DateTimeOffset? CompletedUtc, long AccumulatedHoldSeconds);
 public sealed record JobCommandDto(Guid CommandId, string Type, string Status, DateTimeOffset? AcknowledgedUtc,
     string? RejectionReason);
+public sealed record SessionDto(bool CanOperate);
 public sealed record StartRequest(Guid DeviceId, Guid BatchId);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -56,6 +57,7 @@ public sealed record StartRequest(Guid DeviceId, Guid BatchId);
 [JsonSerializable(typeof(PolicyDto))]
 [JsonSerializable(typeof(StartRequest))]
 [JsonSerializable(typeof(JobDto))]
+[JsonSerializable(typeof(SessionDto))]
 [JsonSerializable(typeof(DeviceSnapshot))]
 [JsonSerializable(typeof(SampleDto[]))]
 [JsonSerializable(typeof(ReadingBucket[]))]

@@ -14,7 +14,8 @@ internal sealed class OperatorAuthentication(IOptionsMonitor<AuthenticationSchem
 {
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
-        if (!Request.IsHttps && (Context.Connection.RemoteIpAddress is not { } ip || !IPAddress.IsLoopback(ip)))
+        if (!Request.IsHttps && (!configuration.GetValue<bool>("Authentication:AllowLoopbackHttp") ||
+            Context.Connection.RemoteIpAddress is not { } ip || !IPAddress.IsLoopback(ip)))
             return Task.FromResult(AuthenticateResult.Fail("HTTPS required."));
         var header = Request.Headers.Authorization.ToString();
         if (!header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))

@@ -6,10 +6,11 @@ namespace BrewIoT.Client.Devices;
 
 public static class DevicesServiceExtensions
 {
-    public static IServiceCollection AddDevices(this IServiceCollection services, string apiUrl)
+    public static IServiceCollection AddDevices(this IServiceCollection services)
     {
         services.AddRefitGeneratedClient<IDeviceApiService>(ApiJsonContext.Default)
-            .ConfigureHttpClient(c => c.BaseAddress = new Uri(apiUrl));
+            .ConfigureHttpClient((services, client) => services.GetRequiredService<ClientSession>().Configure(client))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         
         Routing.RegisterRoute(nameof(DevicePage), typeof(DevicePage));
         

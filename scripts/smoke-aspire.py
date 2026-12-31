@@ -308,8 +308,8 @@ def check_stack(folder):
             finally:
                 aspire("resource", resource, "start")
             wait_for(lambda: status(api + "/health") == status(web + "/health") == 200, resource + " recovery")
-            if status(web + "/Recipes") != 200:
-                raise RuntimeError("Web could not load recipes through the API")
+            if status(web + "/Recipes") != 403:
+                raise RuntimeError("Plain HTTP must not expose operator pages")
             monitor = Monitor(api, reader, device_ids.split(",")[0])
             offline = monitor.snapshot(lambda s: True)
             assert not offline["online"] and offline["report"] is None

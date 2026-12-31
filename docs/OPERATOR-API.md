@@ -1,12 +1,12 @@
 # Operator API v1
 
-BIOT-010 starts from M2 commit `73ef59f`. Web and MAUI register the same `OperatorClient` in the .NET 11 target of BrewIoT.Shared.Models. The existing screens still use legacy endpoints. The shared client expects an HttpClient configured with the API base URI and a credential handler. Host session management, MAUI secure storage and SignalR are BIOT-021.
+BIOT-010 starts from M2 commit `73ef59f`. Web and MAUI register the same `OperatorClient` in the .NET 11 target of BrewIoT.Shared.Models. See [web and MAUI sessions](CLIENT-SESSIONS.md) for credential storage, live monitoring and server address configuration.
 
 ## Access
 
-Provide distinct randomly generated bearer tokens through protected configuration under `Authentication__ReaderToken` and `Authentication__OperatorToken`. Generate at least 32 random bytes per role and encode as hex. Missing credentials or configured tokens shorter than 32 characters grant no access. Send the appropriate token in the Authorization header using the Bearer scheme. Use HTTPS. Plain HTTP is accepted only on loopback for development. Never proxy untrusted traffic to this development setup, expose legacy routes publicly, or embed credentials in the browser or source. Rotate by replacing secrets and restarting the API.
+Provide distinct randomly generated bearer tokens through protected configuration under `Authentication__ReaderToken` and `Authentication__OperatorToken`. Generate at least 32 random bytes per role and encode as hex. Missing credentials or configured tokens shorter than 32 characters grant no access. Send the appropriate token in the Authorization header using the Bearer scheme. Use HTTPS. Development harnesses explicitly enable loopback-only HTTP authentication. Never proxy untrusted traffic to this development setup, expose legacy routes publicly, or embed credentials in the browser or source. Rotate by replacing secrets and restarting the API.
 
-The role tokens are a local interim mechanism. They do not identify individual users. The v1 authorization policy covers only the routes below. Existing legacy endpoints remain separate and unauthenticated during client migration.
+The role tokens are a local interim mechanism. They do not identify individual users. Legacy controller endpoints require Operator during client migration.
 
 ## Routes under /api/v1
 
@@ -14,6 +14,7 @@ Both roles can read. Writes require Operator. Lists take offset (default 0), lim
 
 | Method and path | Behavior |
 |---|---|
+| GET /session | Verify the token and read canOperate |
 | GET /recipes | Latest revision per recipe |
 | POST /recipes | Create a draft from RecipeContent with optional full formulation and profile. Supply UUIDs for linked children. |
 | GET /recipes/{recipeId}/versions | Revision history |

@@ -21,11 +21,9 @@ public static class MauiProgram
 		builder.Logging.AddDebug();
 #endif
 		
-		const string apiUrl = "https://localhost:7207";
-
-		builder.Services.AddHttpClient<BrewIoT.Shared.Models.V1.OperatorClient>(http => http.BaseAddress = new Uri(apiUrl));
-		builder.Services.AddDevices(apiUrl);
-		builder.Services.AddRecipes(apiUrl);
+		builder.Services.AddSingleton<ClientSession>();
+		builder.Services.AddDevices();
+		builder.Services.AddRecipes();
 
 		return builder.Build();
 	}

@@ -9,13 +9,14 @@
     Title="BrewIoT.Client">
 
     <TabBar>
-        <Tab 
+        <ShellContent x:Name="Live" Title="Status" />
+        <Tab x:Name="DevicesTab"
             Title="Devices"
             Icon="devices.png">
             <ShellContent ContentTemplate="{DataTemplate devices:DeviceListPage}" />
         </Tab>
     
-        <Tab 
+        <Tab x:Name="RecipesTab"
             Title="Recipes"
             Icon="recipes.png">
             <ShellContent ContentTemplate="{DataTemplate recipes:RecipeListPage}" />

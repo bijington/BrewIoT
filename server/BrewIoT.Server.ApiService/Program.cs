@@ -99,6 +99,6 @@ app.MapOperatorApi();
 app.MapHub<MonitoringHub>(BrewIoT.Shared.Models.V1.Monitoring.HubPath).RequireAuthorization();
 
 app.MapDefaultEndpoints();
-app.MapControllers();
+app.MapControllers().RequireAuthorization(policy => policy.RequireRole("Operator"));
 
 await app.RunAsync();

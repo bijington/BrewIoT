@@ -33,6 +33,7 @@ jobs:
       - run: python3 scripts/check-boundaries.py server/BrewIoT.Server.Recipes server/BrewIoT.Server.Web shared/BrewIoT.Shared.Models shared/BrewIoT.Device.Contracts device/BrewIoT.Device.Core device/BrewIoT.Device.Runtime device/BrewIoT.Device.Mqtt device/BrewIoT.Device.Simulator
       - run: python3 scripts/smoke-api.py
       - run: python3 scripts/preview.py --test
+      - run: python3 scripts/smoke-sessions.py
       - name: Verify Aspire and authenticated Mosquitto recovery
         timeout-minutes: 8
         run: |

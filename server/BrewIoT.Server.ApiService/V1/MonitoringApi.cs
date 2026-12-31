@@ -105,11 +105,17 @@ internal sealed class MonitoringHub(Snapshots snapshots, TimeProvider clock) : H
     public async IAsyncEnumerable<DeviceSnapshot> Watch(Guid id, [EnumeratorCancellation] CancellationToken ct)
     {
         DeviceSnapshot? last = null;
+        var unchanged = 0;
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2), clock);
         do
         {
             var snapshot = await snapshots.ReadAsync(id, ct) ?? throw new HubException("Device unavailable.");
-            if (snapshot != last) yield return snapshot;
+            // Periodically confirm unchanged/offline projections to distinguish a stalled stream.
+            if (snapshot != last || ++unchanged >= 5)
+            {
+                unchanged = 0;
+                yield return snapshot;
+            }
             last = snapshot;
         } while (await timer.WaitForNextTickAsync(ct));
     }

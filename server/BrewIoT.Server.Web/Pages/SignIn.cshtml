@@ -1,0 +1,13 @@
+@page
+@model SignInModel
+@{ ViewData["Title"] = "Sign in"; }
+<section class="mx-auto py-5" style="max-width:28rem">
+    <h1>Sign in to BrewIoT</h1>
+    <p>Use the reader or operator token for your brewing server.</p>
+    <form method="post">
+        <label for="token" class="form-label">Access token</label>
+        <input class="form-control" id="token" name="token" type="password" autocomplete="current-password" required maxlength="1024" />
+        <button class="btn btn-primary my-3">Sign in</button>
+    </form>
+    @if (Model.Error != null) { <p role="alert" class="text-danger">@Model.Error</p> }
+</section>

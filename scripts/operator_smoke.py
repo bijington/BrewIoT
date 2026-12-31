@@ -32,6 +32,9 @@ def verify(base, operator, reader):
     def token_of(value):
         return {"concurrencyToken": value["concurrencyToken"]}
 
+    assert call("GET", "session") == {"canOperate": True}
+    assert call("GET", "session", token=reader) == {"canOperate": False}
+    call("GET", "session", status=401, token="wrong")
     call("GET", "recipes", status=401, token=None)
     call("GET", "devices", status=401, token="wrong")
     call("POST", "recipes", {"name": "Denied"}, 403, reader)

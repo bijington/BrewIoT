@@ -118,7 +118,7 @@ def verify(url):
 with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     folder = Path(tmp)
     token = secrets.token_hex(32)
-    endpoint = stack.enter_context(serve("BrewIoT.Server.ApiService", folder, DOTNET_ENVIRONMENT="Production",
+    endpoint = stack.enter_context(serve("BrewIoT.Server.ApiService", folder, DOTNET_ENVIRONMENT="Production", Authentication__AllowLoopbackHttp="true",
                                         Database__Provider="Sqlite", ConnectionStrings__BrewDb=f"Data Source={folder}/preview.db",
                                         Authentication__OperatorToken=token))
     seed(endpoint, token)

@@ -14,6 +14,7 @@ internal static partial class OperatorApi
         var api = app.MapGroup("/api/v1").RequireAuthorization().AddEndpointFilter(Errors);
         var write = api.MapGroup("").RequireAuthorization(policy => policy.RequireRole("Operator"));
 
+        api.MapGet("/session", (HttpContext context) => new SessionDto(context.User.IsInRole("Operator")));
         api.MapGet("/recipes", ListRecipes);
         api.MapGet("/recipes/{recipeId:guid}/versions", ListRecipes);
         api.MapGet("/versions/{id:guid}", async (Guid id, RecipeStore store, CancellationToken ct) =>

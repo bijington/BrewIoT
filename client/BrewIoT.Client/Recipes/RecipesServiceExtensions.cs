@@ -6,10 +6,11 @@ namespace BrewIoT.Client.Recipes;
 
 public static class RecipesServiceExtensions
 {
-    public static IServiceCollection AddRecipes(this IServiceCollection services, string apiUrl)
+    public static IServiceCollection AddRecipes(this IServiceCollection services)
     {
         services.AddRefitGeneratedClient<IRecipeApiService>(ApiJsonContext.Default)
-            .ConfigureHttpClient(c => c.BaseAddress = new Uri(apiUrl));
+            .ConfigureHttpClient((services, client) => services.GetRequiredService<ClientSession>().Configure(client))
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         
         Routing.RegisterRoute(nameof(RecipePage), typeof(RecipePage));
         

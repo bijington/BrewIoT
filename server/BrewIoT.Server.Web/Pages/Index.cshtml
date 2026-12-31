@@ -1,10 +1,19 @@
-﻿@page
+@page
 @model IndexModel
-@{
-    ViewData["Title"] = "Home page";
+@{ ViewData["Title"] = "Controller status"; }
+<h1>Controller status</h1>
+<p>Signed in as @(User.IsInRole("Operator") ? "operator" : "reader")</p>
+@if (Model.Error != null) { <p role="alert">@Model.Error</p> }
+else if (Model.Devices.Length == 0) { <p>No registered controllers.</p> }
+else
+{
+    <label for="controller" class="form-label">Controller</label>
+    <select id="controller" class="form-select">
+        @foreach (var device in Model.Devices)
+        {
+            <option value="@device.Id">@device.Name</option>
+        }
+    </select>
+    <p class="fs-4 mt-3" role="status" id="live">Connecting…</p>
+    <script src="~/js/live.js" asp-append-version="true" defer></script>
 }
-
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
-</div>

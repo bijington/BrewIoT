@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory() as directory:
     postgres = os.getenv("BREWIOT_SMOKE_POSTGRES")
     database = Path(directory) / "smoke.db"
     env = dict(os.environ, ConnectionStrings__BrewDb=postgres or f"Data Source={database}",
-               ASPNETCORE_URLS="http://127.0.0.1:0", DOTNET_ENVIRONMENT="Production")
+               ASPNETCORE_URLS="http://127.0.0.1:0", DOTNET_ENVIRONMENT="Production", Authentication__AllowLoopbackHttp="true")
     env["Authentication__OperatorToken"] = secrets.token_hex(32)
     env["Authentication__ReaderToken"] = secrets.token_hex(32)
     if postgres:
@@ -49,7 +49,8 @@ with tempfile.TemporaryDirectory() as directory:
             def request(route, payload=None):
                 data = None if payload is None else json.dumps(payload).encode()
                 req = urllib.request.Request(f"{addresses[0]}/{route}", data=data,
-                                             headers={"Content-Type": "application/json"})
+                                             headers={"Content-Type": "application/json",
+                                                      "Authorization": "Bearer " + env["Authentication__OperatorToken"]})
                 with urllib.request.urlopen(req, timeout=5) as response:
                     return json.load(response)
 

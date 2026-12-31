@@ -8,6 +8,8 @@ This repository covers an attempt to build a fully working home brew operation. 
 
 See [local Aspire setup](docs/ASPIRE.md) for the website, API, SQLite or PostgreSQL, mutual TLS Mosquitto broker, dashboard and recovery checks.
 
+See [client sign-in and live status](docs/CLIENT-SESSIONS.md) for HTTPS configuration, reader and operator access, and MAUI secure storage.
+
 ## Try the local recipe workspace
 
 From the checkout root with the pinned .NET SDK and Python 3, run

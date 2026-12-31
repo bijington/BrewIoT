@@ -19,6 +19,8 @@ public sealed class OperatorClient(HttpClient http)
         return response.IsSuccessStatusCode;
     }
 
+    public Task<SessionDto> SessionAsync(CancellationToken ct = default) => Get("session", Json.SessionDto, ct);
+
     public Task<VersionSummary[]> RecipesAsync(int offset = 0, int limit = 25, CancellationToken ct = default) =>
         Get($"recipes?offset={offset}&limit={limit}", Json.VersionSummaryArray, ct);
 
