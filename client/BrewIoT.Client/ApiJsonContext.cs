@@ -1,3 +1,4 @@
+using Device = BrewIoT.Shared.Models.Device;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using BrewIoT.Shared.Models;
@@ -5,7 +6,7 @@ using BrewIoT.Shared.Models;
 namespace BrewIoT.Client;
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
-[JsonSerializable(typeof(Devices.Device[]))]
+[JsonSerializable(typeof(Device[]))]
 [JsonSerializable(typeof(DeviceReading[]))]
 [JsonSerializable(typeof(Recipe[]))]
 [JsonSerializable(typeof(Recipe))]
