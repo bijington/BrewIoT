@@ -4,6 +4,10 @@
 
 This repository covers an attempt to build a fully working home brew operation. It mainly focuses on the temperature control aspect but will likely expand to cover more of the process.
 
+## Run the development stack
+
+See [local Aspire setup](docs/ASPIRE.md) for the website, API, SQLite or PostgreSQL, mutual TLS Mosquitto broker, dashboard and recovery checks.
+
 ## Try the local recipe workspace
 
 From the checkout root with the pinned .NET SDK and Python 3, run

@@ -1,19 +1,40 @@
 var builder = DistributedApplication.CreateBuilder(args);
-
 var provider = builder.Configuration["Database:Provider"] ?? "Sqlite";
 
+using var certificates = new DevelopmentBroker();
+var broker = builder.AddContainer("mosquitto", "eclipse-mosquitto", "2.1.4")
+    .WithImageSHA256("fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4")
+    .WithBindMount(certificates.ServerDirectory, "/run/brewiot", isReadOnly: true)
+    .WithArgs("mosquitto", "-c", "/run/brewiot/mosquitto.conf")
+    .WithEndpoint(targetPort: 8883, scheme: "mqtts", name: "mqtts");
+
 var apiService = builder.AddDotnetProject("apiservice", "../BrewIoT.Server.ApiService/BrewIoT.Server.ApiService.csproj")
-    .WithEnvironment("Database__Provider", provider);
+    .WithEnvironment("Database__Provider", provider)
+    .WithEnvironment("Broker__Endpoint", broker.GetEndpoint("mqtts"))
+    .WithEnvironment("Broker__Certificates", certificates.ClientDirectory)
+    .WithHttpHealthCheck("/health", endpointName: "http")
+    .WaitFor(broker);
 
 if (provider.Equals("Postgres", StringComparison.OrdinalIgnoreCase))
     apiService.WithReference(builder.AddConnectionString("BrewDb"));
 else if (provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
-    apiService.WithReference(builder.AddSqlite("BrewDb"));
+{
+    var path = builder.Configuration["Database:Directory"] ?? Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BrewIoT", "development");
+    if (OperatingSystem.IsWindows())
+        Directory.CreateDirectory(path);
+    else
+        Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    apiService.WithReference(builder.AddSqlite("BrewDb", path, "brewiot.db"));
+}
 else
     throw new InvalidOperationException("Database:Provider must be Sqlite or Postgres.");
 
 builder.AddDotnetProject("webfrontend", "../BrewIoT.Server.Web/BrewIoT.Server.Web.csproj")
     .WithExternalHttpEndpoints()
-    .WithReference(apiService);
+    .WithReference(apiService)
+    .WithEnvironment("Health__CheckApi", "true")
+    .WithHttpHealthCheck("/health", endpointName: "http")
+    .WaitFor(apiService);
 
-builder.Build().Run();
+await builder.Build().RunAsync();

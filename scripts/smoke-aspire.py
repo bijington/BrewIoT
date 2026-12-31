@@ -1,0 +1,150 @@
+"""Run the local M3 AppHost in isolation, then exercise broker and API outages."""
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import ssl
+import subprocess
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zipfile
+
+project = Path(__file__).resolve().parents[1] / "server/BrewIoT.Server.AppHost"
+app = project / "bin/Debug/net11.0/BrewIoT.Server.AppHost.dll"
+cli = os.getenv("ASPIRE_CLI") or shutil.which("aspire")
+if not cli or not app.exists():
+    raise SystemExit("Build BrewIoT.Server.slnf and set ASPIRE_CLI to the Aspire 17 CLI executable.")
+
+
+def aspire(*args, optional=False):
+    result = subprocess.run([cli, *args, "--apphost", str(project / "BrewIoT.Server.AppHost.csproj"),
+                             "--non-interactive"], cwd=project, capture_output=True, text=True, timeout=45)
+    if result.returncode:
+        if optional:
+            return None
+        raise RuntimeError(f"Aspire {args[0]} failed with exit code {result.returncode}")
+    return result.stdout
+
+
+def resources():
+    description = aspire("describe", "--format", "Json", optional=True)
+    if not description:
+        return {}
+    return {r["displayName"]: r for r in json.loads(description)["resources"]}
+
+
+def wait_for(check, label, timeout=75):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if host.poll() is not None:
+            raise RuntimeError("AppHost exited before " + label)
+        if check():
+            return
+        time.sleep(1)
+    raise RuntimeError("Timed out waiting for " + label)
+
+
+def endpoint(resource, name):
+    url = next(item["url"] for item in resource["urls"] if item["name"] == name)
+    if urllib.parse.urlsplit(url).hostname not in ("localhost", "127.0.0.1", "::1"):
+        raise RuntimeError("Expected loopback endpoint")
+    return url
+
+
+def status(url):
+    try:
+        with urllib.request.urlopen(url, timeout=8) as response:
+            return response.status
+    except urllib.error.HTTPError as error:
+        return error.code
+    except (urllib.error.URLError, TimeoutError):
+        return None
+
+
+def reject_anonymous(broker, ca):
+    address = urllib.parse.urlsplit(broker)
+    context = ssl.create_default_context(cafile=str(ca))
+    # TLS 1.2 exposes the missing-client-certificate alert during the handshake.
+    context.maximum_version = ssl.TLSVersion.TLSv1_2
+    with socket.create_connection((address.hostname, address.port), timeout=5) as sock:
+        try:
+            with context.wrap_socket(sock, server_hostname=address.hostname):
+                raise RuntimeError("Broker accepted a connection without a client certificate")
+        except ssl.SSLError as error:
+            if "ALERT_HANDSHAKE_FAILURE" not in error.reason and "ALERT_BAD_CERTIFICATE" not in error.reason:
+                raise
+
+
+def check_stack(folder):
+    def ready():
+        current = resources()
+        return all(current.get(name, {}).get("healthStatus") == "Healthy"
+                   for name in ["apiservice", "webfrontend", "mosquitto", "BrewDb"])
+
+    wait_for(ready, "healthy AppHost resources", 180)
+    initial = resources()
+    api = endpoint(initial["apiservice"], "http")
+    web = endpoint(initial["webfrontend"], "http")
+    mqtt = endpoint(initial["mosquitto"], "mqtts")
+    settings = initial["apiservice"]["environment"]
+    # Never stop a resource from an existing user's AppHost.
+    if str(folder / "brewiot.db") not in settings["ConnectionStrings__BrewDb"]:
+        raise RuntimeError("Unexpected database. Refusing resource commands.")
+    if any(name.startswith("Broker__") for name in initial["webfrontend"]["environment"]):
+        raise RuntimeError("Web received broker configuration")
+    certs = Path(settings["Broker__Certificates"])
+    reject_anonymous(mqtt, certs / "ca.pem")
+    print("AppHost ready, mutual TLS enforced", flush=True)
+
+    for resource, downstream in [("mosquitto", api), ("apiservice", web)]:
+        aspire("resource", resource, "stop")
+        try:
+            wait_for(lambda: status(downstream + "/health") == 503, resource + " outage detection")
+            if status(downstream + "/alive") != 200:
+                raise RuntimeError("Dependency failure affected process liveness")
+        finally:
+            aspire("resource", resource, "start")
+        wait_for(lambda: status(api + "/health") == status(web + "/health") == 200, resource + " recovery")
+        if status(web + "/Recipes") != 200:
+            raise RuntimeError("Web could not load recipes through the API")
+        print(resource + " recovery passed", flush=True)
+
+    def telemetry():
+        archive = folder / "diagnostics.zip"
+        archive.unlink(missing_ok=True)
+        aspire("export", "--output", str(archive))
+        with zipfile.ZipFile(archive) as data:
+            for service in ("apiservice", "webfrontend"):
+                for category, key in (("structuredlogs", "resourceLogs"), ("traces", "resourceSpans")):
+                    name = f"{category}/{service}.json"
+                    if name not in data.namelist() or not json.loads(data.read(name))[key]:
+                        return False
+        return True
+
+    wait_for(telemetry, "dashboard logs and traces")
+    print("Web and API dashboard logs and traces verified", flush=True)
+    return certs
+
+
+if resources():
+    raise SystemExit("Stop this checkout's AppHost before running the isolated smoke test.")
+with tempfile.TemporaryDirectory(prefix="brewiot-aspire-") as temp:
+    directory = Path(temp)
+    env = dict(os.environ, Database__Directory=temp, Database__Provider="Sqlite", DOTNET_ENVIRONMENT="Development",
+               ASPNETCORE_ENVIRONMENT="Development", DOTNET_LAUNCH_PROFILE="http", ASPNETCORE_URLS="http://localhost:15171",
+               DOTNET_DASHBOARD_OTLP_ENDPOINT_URL="http://localhost:19237",
+               DOTNET_RESOURCE_SERVICE_ENDPOINT_URL="http://localhost:20034", ASPIRE_ALLOW_UNSECURED_TRANSPORT="true")
+    # Use the loopback HTTP development profile without changing OS certificate trust.
+    with (directory / "apphost.log").open("w") as output:
+        host = subprocess.Popen(["dotnet", str(app)], cwd=project, env=env, stdout=output, stderr=subprocess.STDOUT)
+        try:
+            client_directory = check_stack(directory)
+        finally:
+            host.terminate()
+            host.wait(timeout=45)
+        if client_directory.exists():
+            raise RuntimeError("Development certificates survived normal shutdown")

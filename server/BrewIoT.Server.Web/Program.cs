@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using BrewIoT.Server.Web;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -26,6 +27,9 @@ builder.Services.AddHttpClient<DeviceApiClient>(client =>
         // Learn more about service discovery scheme resolution at https://aka.ms/dotnet/sdschemes.
         client.BaseAddress = new("https+http://apiservice");
     });
+
+if (builder.Configuration.GetValue<bool>("Health:CheckApi"))
+    builder.Services.AddHealthChecks().AddCheck<ApiHealth>("api", timeout: TimeSpan.FromSeconds(5));
 
 var app = builder.Build();
 
@@ -61,8 +65,15 @@ app.Use(async (context, next) =>
     await next();
 });
 
+app.MapDefaultEndpoints();
 app.MapStaticAssets();
 app.MapRazorPages()
    .WithStaticAssets();
 
 app.Run();
+
+internal sealed class ApiHealth(BrewIoT.Shared.Models.V1.OperatorClient client) : IHealthCheck
+{
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken) =>
+        await client.IsAliveAsync(cancellationToken) ? HealthCheckResult.Healthy() : HealthCheckResult.Unhealthy();
+}

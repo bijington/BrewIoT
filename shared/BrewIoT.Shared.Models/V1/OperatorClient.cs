@@ -13,6 +13,12 @@ public sealed class OperatorClient(HttpClient http)
 {
     static OperatorJson Json => OperatorJson.Default;
 
+    public async Task<bool> IsAliveAsync(CancellationToken ct)
+    {
+        using var response = await http.GetAsync("alive", ct);
+        return response.IsSuccessStatusCode;
+    }
+
     public Task<VersionSummary[]> RecipesAsync(int offset = 0, int limit = 25, CancellationToken ct = default) =>
         Get($"recipes?offset={offset}&limit={limit}", Json.VersionSummaryArray, ct);
 
