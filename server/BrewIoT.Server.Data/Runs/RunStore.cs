@@ -169,7 +169,7 @@ public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvide
         var id = Guid.NewGuid();
         var steps = profile.Steps.Select(s => new Wire.FermentationStep(s.Order, s.Name, Code(s.Phase),
             s.TargetC, s.ToleranceC, Code(s.ControlMode), Code(s.TimingMode), s.DurationSeconds,
-            s.StabilisationSeconds, s.ReachTimeoutSeconds)).ToArray();
+            s.StabilisationSeconds, s.ReachTimeoutSeconds, Guid.NewGuid())).ToArray();
         var command = new Wire.StartJobCommand(1, "startJob", commandId, deviceId, id, batchId, version.Id,
             profile.Id, installedRevision, now, expiresUtc, steps);
         var payload = Encoding.UTF8.GetString(Wire.StartJobWire.Encode(command));
@@ -178,7 +178,7 @@ public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvide
         db.Add(job);
         using var snapshot = JsonDocument.Parse(payload);
         foreach (var step in profile.Steps)
-            db.Add(new RunStage(Guid.NewGuid(), id, version.Id, step.Order, step.Id,
+            db.Add(new RunStage(steps[step.Order - 1].StageId!.Value, id, version.Id, step.Order, step.Id,
                 snapshot.RootElement.GetProperty("steps")[step.Order - 1].GetRawText()));
         db.Add(new ActiveDeviceJob(deviceId, id, batchId));
         db.Add(new OutboxCommand(commandId, deviceId, id, command.Type, payload, now, expiresUtc));

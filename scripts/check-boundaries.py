@@ -12,6 +12,7 @@ checks = {
     "shared/BrewIoT.Device.Contracts": set(),
     "device/BrewIoT.Device.Core": set(),
     "device/BrewIoT.Device.Runtime": {"BrewIoT.Device.Core", "BrewIoT.Device.Contracts"},
+    "device/BrewIoT.Device.Mqtt": {"BrewIoT.Device.Runtime", "BrewIoT.Device.Core", "BrewIoT.Device.Contracts"},
     "device/BrewIoT.Device.Simulator": {"BrewIoT.Device.Runtime", "BrewIoT.Device.Core", "BrewIoT.Device.Contracts"},
 }
 for project in sys.argv[1:] or checks:
@@ -21,6 +22,10 @@ for project in sys.argv[1:] or checks:
         name = key.split("/")[0]
         if entry["type"] == "project" and name not in checks[project]:
             raise SystemExit(f"{project} has unexpected project dependency {name}")
+        if entry["type"] == "package" and project == "device/BrewIoT.Device.Mqtt":
+            if name != "MQTTnet":
+                raise SystemExit(f"{project} has unexpected package dependency {name}")
+            continue
         if entry["type"] == "package" and (
             project in ("device/BrewIoT.Device.Core", "device/BrewIoT.Device.Runtime", "device/BrewIoT.Device.Simulator")
             or "entityframeworkcore" in name.lower()

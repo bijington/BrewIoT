@@ -1,4 +1,8 @@
 using System.Buffers;
+using BrewIoT.Device.Core;
+using BrewIoT.Device.Runtime;
+using BrewIoT.Device.Mqtt;
+using BrewIoT.Device.Simulator;
 using System.Security.Cryptography.X509Certificates;
 using System.Security.Authentication;
 using BrewIoT.Device.Contracts.V1;
@@ -87,6 +91,13 @@ public sealed class BrokerTests
                 (int)packet.QualityOfServiceLevel, packet.Retain, packet.Payload.ToArray());
         }
 
+        public async Task<IDeviceMessage> ReceiveReport(Topic channel, CancellationToken ct)
+        {
+            var packet = await inbox.Reader.ReadAsync(ct);
+            return MqttWire.ReadReport(channel, packet.Topic, (int)packet.QualityOfServiceLevel,
+                packet.Retain, packet.Payload.ToArray());
+        }
+
         public async Task<ServerHeartbeat> ReceiveHeartbeat(CancellationToken ct)
         {
             var packet = await inbox.Reader.ReadAsync(ct);
@@ -130,16 +141,105 @@ public sealed class BrokerTests
         Assert.True(challenge.Accept(await peer.ReceiveHeartbeat(ct)));
     }
 
+    static DeviceConnection Connection(ProfileRunner runner, Guid certificateId)
+    {
+        var endpoint = new Uri(Environment.GetEnvironmentVariable("BREWIOT_MQTT_ENDPOINT")!);
+        Assert.True(endpoint.IsLoopback);
+        var root = Environment.GetEnvironmentVariable("BREWIOT_MQTT_ROOT")!;
+        return new(runner, endpoint, Path.Combine(root, "devices", certificateId.ToString("D")),
+            "Simulator", "1.0", TimeProvider.System, TimeSpan.FromSeconds(1));
+    }
+
     [LiveFact("simulator")]
     public async Task SimulatorPublishesReports()
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var stop = Environment.GetEnvironmentVariable("BREWIOT_MQTT_STOP")!;
         var id = Device(2);
-        using var peer = new Peer(id);
-        await peer.Connect(deadline.Token);
-        var simulator = new BrewIoT.Device.Simulator.SimulatedDevice(id, DateTimeOffset.UtcNow);
-        while (simulator.Link.TryRead(out var report))
-            await peer.Send(MqttWire.Encode(report), deadline.Token);
+        var clock = new SimulationClock(DateTimeOffset.UtcNow);
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        var plant = new ThermalPlant(clock);
+        var controller = new LocalController(clock, plant, plant, new HysteresisRegulator(0.2),
+            new SimulatedWatchdog(clock),
+            new ControlLimits(-5, 40, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(20), default, default, 1, 1));
+        await using var runner = await ProfileRunner.OpenAsync(id, 1, controller, new MemoryStateStore());
+        await Assert.ThrowsAsync<AuthenticationException>(() => Connection(runner, Device(1)).RunAsync(default));
+        var link = Connection(runner, id);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(4));
+        var session = link.RunAsync(deadline.Token);
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(200));
+            do
+            {
+                if (session.IsCompleted) throw new IOException("Device exited early.");
+                clock.Advance(elapsed.Elapsed - clock.MonotonicElapsed);
+                runner.Tick();
+                plant.TryReadLatest(out var reading);
+                link.Offer(runner.Reading(decimal.Round((decimal)reading.Celsius, 3), 21));
+            } while (!File.Exists(stop) && await timer.WaitForNextTickAsync(deadline.Token));
+        }
+        finally
+        {
+            deadline.Cancel();
+            await session;
+        }
+    }
+
+    [LiveFact("retry")]
+    public async Task LostAcknowledgementIsReplayed()
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var ct = deadline.Token;
+        var id = Device(3);
+        var clock = new SimulationClock(DateTimeOffset.UtcNow);
+        var plant = new ThermalPlant(clock);
+        var controller = new LocalController(clock, plant, plant, new HysteresisRegulator(0.2),
+            new SimulatedWatchdog(clock), new ControlLimits(-5, 40, TimeSpan.FromSeconds(30),
+                TimeSpan.FromSeconds(20), default, default, 1, 1));
+        await using var runner = await ProfileRunner.OpenAsync(id, 1, controller, new MemoryStateStore());
+        using var server = new Peer(null);
+        await server.Connect(ct);
+        await server.Listen(id, Topic.DeviceHeartbeat, ct);
+        var link = Connection(runner, id);
+        var session = link.RunAsync(ct);
+        try
+        {
+            var pulse = (DeviceHeartbeat)await server.ReceiveReport(Topic.DeviceHeartbeat, ct);
+            await server.Send(MqttWire.Encode(new HeartbeatResponder(TimeProvider.System).Reply(pulse)!), ct);
+            var now = clock.UtcNow;
+            var start = new StartJobCommand(1, "startJob", Guid.NewGuid(), id, Guid.NewGuid(), Guid.NewGuid(),
+                Guid.NewGuid(), Guid.NewGuid(), 1, now, now.AddMinutes(1),
+                [new(1, "Test", "fermentation", 21, 0.5m, "heat", "fromStageStart", 600, 0)]);
+            await server.Send(MqttWire.Encode(start), ct);
+            // No ACK subscription on the first delivery. Rejoin with a clean server session.
+            while (runner.Status.Phase != JobPhase.Holding) await Task.Delay(25, ct);
+            Assert.True(await runner.FlushAsync());
+            var original = runner.RecentOutcomes().Single();
+            Assert.True(original.Accepted);
+            clock.Advance(TimeSpan.FromSeconds(3));
+            runner.Tick();
+            using var retry = new Peer(null);
+            await retry.Connect(ct);
+            await retry.Listen(id, Topic.Acknowledgement, ct);
+            await retry.Send(MqttWire.Encode(start), ct);
+            Assert.Equal(original, await retry.ReceiveReport(Topic.Acknowledgement, ct));
+            Assert.Equal(TimeSpan.FromSeconds(3), runner.Status.Held);
+            Assert.Single(runner.RecentEvents(), e => e.EventType == "starting");
+
+            // A new API session must also receive the original journal in order without a command.
+            await retry.Listen(id, Topic.Event, ct);
+            await retry.Listen(id, Topic.DeviceHeartbeat, ct);
+            var next = (DeviceHeartbeat)await retry.ReceiveReport(Topic.DeviceHeartbeat, ct);
+            await retry.Send(MqttWire.Encode(new HeartbeatResponder(TimeProvider.System).Reply(next)!), ct);
+            Assert.Equal(original, await retry.ReceiveReport(Topic.Acknowledgement, ct));
+            foreach (var item in runner.RecentEvents())
+                Assert.Equal(item, await retry.ReceiveReport(Topic.Event, ct));
+        }
+        finally
+        {
+            deadline.Cancel();
+            await session;
+        }
     }
 
     [LiveFact("dispatch")]

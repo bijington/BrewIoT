@@ -12,7 +12,7 @@ The demo uses an in-memory checkpoint, virtual clock and the software plant. It 
 
 StageTimer and [local regulation](REGULATION.md) remain in the .NET Standard core. The .NET 11 device runtime combines them with the v1 [executable snapshot](CONTRACTS.md) and local file storage. It references only Core and Device.Contracts. The simulator and subsequent Pi adapter can share it without either depending on the other.
 
-Provision one ProfileRunner and one controller per device. Supply the confirmed policy revision. StartAsync copies the wire command, checks identity, expiry, ordered steps, time ranges, temperature limits and capabilities for every stage, and saves acceptance before enabling output. Auto requires both directions. A heat or cool stage suppresses the other direction. Only fermentation, conditioning and cold crash are accepted. Duplicate active starts and a replay of the last job or command are refused. Durable MQTT command outcomes and historical deduplication belong to BIOT-018.
+Provision one ProfileRunner and one controller per device. Supply the confirmed policy revision. StartAsync copies the wire command, checks identity, expiry, ordered steps, time ranges, temperature limits and capabilities for every stage, and saves acceptance before enabling output. Auto requires both directions. A heat or cool stage suppresses the other direction. Only fermentation, conditioning and cold crash are accepted. Duplicate active starts and a replay of the last job or command are refused. The [BIOT-018 journal](DEVICE-MQTT.md) handles durable MQTT outcomes and replay.
 
 Call Tick from the local control loop. It uses the same validated reading as the regulator. Observe these timing rules.
 

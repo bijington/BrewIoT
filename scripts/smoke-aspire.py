@@ -1,5 +1,6 @@
 """Run the local M3 AppHost in isolation, then exercise broker and API outages."""
 import json
+from contextlib import contextmanager
 import secrets
 from monitor_smoke import Monitor, metric_receiver
 import os
@@ -106,12 +107,12 @@ def reject_anonymous(broker, ca):
 
 
 reader = secrets.token_hex(32)
-device_ids = ",".join(str(uuid.uuid4()) for _ in range(3))
+device_ids = ",".join(str(uuid.uuid4()) for _ in range(4))
 contracts = project.parents[1] / "tests/BrewIoT.Contracts.Tests"
 
 
 def check_wire(phase, broker, root):
-    method = {"simulator": "SimulatorPublishesReports", "dispatch": "DispatchFromPrivateOutbox", "echo": "AuthenticatedApiEchoesOnlyValidHeartbeats", "isolation": "TopicIsolationLastWillAndCleanReconnect"}[phase]
+    method = {"retry": "LostAcknowledgementIsReplayed", "dispatch": "DispatchFromPrivateOutbox", "echo": "AuthenticatedApiEchoesOnlyValidHeartbeats", "isolation": "TopicIsolationLastWillAndCleanReconnect"}[phase]
     env = dict(os.environ, BREWIOT_MQTT_PHASE=phase, BREWIOT_MQTT_ENDPOINT=broker,
                BREWIOT_MQTT_ROOT=str(root), BREWIOT_MQTT_IDS=device_ids)
     with tempfile.TemporaryDirectory(prefix="mqtt-test-") as output:
@@ -123,6 +124,26 @@ def check_wire(phase, broker, root):
         outcomes = [row.get("outcome") for row in xml.parse(report).iterfind(".//{*}UnitTestResult")]
     if outcomes != ["Passed"]:
         raise RuntimeError(f"MQTT {phase} contract test did not execute")
+
+
+@contextmanager
+def persistent_device(broker, root, folder):
+    stop = folder / "stop-simulator"
+    env = dict(os.environ, BREWIOT_MQTT_PHASE="simulator", BREWIOT_MQTT_ENDPOINT=broker,
+               BREWIOT_MQTT_ROOT=str(root), BREWIOT_MQTT_IDS=device_ids, BREWIOT_MQTT_STOP=str(stop))
+    with subprocess.Popen(["dotnet", "test", str(contracts), "--no-build", "--filter",
+                           "FullyQualifiedName~SimulatorPublishesReports"], env=env) as worker:
+        try:
+            yield
+        finally:
+            stop.touch()
+            try:
+                code = worker.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                worker.terminate()
+                raise
+            if code:
+                raise RuntimeError("Persistent device test failed")
 
 
 def check_stack(folder):
@@ -193,38 +214,46 @@ def check_stack(folder):
     if not metrics_received.wait(15):
         raise RuntimeError("Missing OTLP counters or lag histogram")
     print("Device log, trace and metric export passed", flush=True)
-    check_wire("simulator", mqtt, certs.parent)
-    simulator = Monitor(api, reader, device_ids.split(",")[2])
-    snapshot = simulator.snapshot(lambda s: s["online"] and s["report"] and s["latest"])
-    assert snapshot["report"]["status"] == "idle" and snapshot["latest"]["liquidC"] == 19
-    assert snapshot["latest"]["bootId"] == snapshot["report"]["bootId"]
-    with sqlite3.connect(database) as db:
-        capabilities = json.loads(db.execute("SELECT CapabilitiesJson FROM Controller WHERE Id = ?",
-                                             (snapshot["deviceId"].upper(),)).fetchone()[0])
-    assert capabilities["platform"] == "Simulator" and capabilities["deviceId"] == snapshot["deviceId"]
-    simulator.close()
-    print("Registered simulator capabilities, state and reading passed", flush=True)
-    for resource, downstream in [("mosquitto", api), ("apiservice", web)]:
-        aspire("resource", resource, "stop")
-        try:
-            wait_for(lambda: status(downstream + "/health") == 503, resource + " outage detection")
-            if status(downstream + "/alive") != 200:
-                raise RuntimeError("Dependency failure affected process liveness")
-            if resource == "apiservice":
-                check_wire("isolation", mqtt, certs.parent)
-        finally:
-            aspire("resource", resource, "start")
-        wait_for(lambda: status(api + "/health") == status(web + "/health") == 200, resource + " recovery")
-        if status(web + "/Recipes") != 200:
-            raise RuntimeError("Web could not load recipes through the API")
-        monitor = Monitor(api, reader, device_ids.split(",")[0])
-        offline = monitor.snapshot(lambda s: True)
-        assert not offline["online"] and offline["report"] is None
-        monitor.verify_history(offline)
-        check_wire("echo", mqtt, certs.parent)
-        monitor.snapshot(lambda s: s["online"] and s["report"] is None)
-        monitor.close()
-        print(resource + " recovery passed", flush=True)
+    with persistent_device(mqtt, certs.parent, folder):
+        simulator = Monitor(api, reader, device_ids.split(",")[2])
+        snapshot = simulator.snapshot(lambda s: s["online"] and s["report"] and s["latest"])
+        assert snapshot["report"]["status"] == "idle" and abs(snapshot["latest"]["liquidC"] - 19) < 0.1
+        assert snapshot["latest"]["bootId"] == snapshot["report"]["bootId"]
+        with sqlite3.connect(database) as db:
+            capabilities = json.loads(db.execute("SELECT CapabilitiesJson FROM Controller WHERE Id = ?",
+                                                 (snapshot["deviceId"].upper(),)).fetchone()[0])
+        assert capabilities["platform"] == "Simulator" and capabilities["deviceId"] == snapshot["deviceId"]
+        simulator.close()
+        print("Registered simulator capabilities, state and reading passed", flush=True)
+        for resource, downstream in [("mosquitto", api), ("apiservice", web)]:
+            aspire("resource", resource, "stop")
+            try:
+                wait_for(lambda: status(downstream + "/health") == 503, resource + " outage detection")
+                if status(downstream + "/alive") != 200:
+                    raise RuntimeError("Dependency failure affected process liveness")
+                if resource == "apiservice":
+                    check_wire("isolation", mqtt, certs.parent)
+                    check_wire("retry", mqtt, certs.parent)
+            finally:
+                aspire("resource", resource, "start")
+            wait_for(lambda: status(api + "/health") == status(web + "/health") == 200, resource + " recovery")
+            if status(web + "/Recipes") != 200:
+                raise RuntimeError("Web could not load recipes through the API")
+            monitor = Monitor(api, reader, device_ids.split(",")[0])
+            offline = monitor.snapshot(lambda s: True)
+            assert not offline["online"] and offline["report"] is None
+            monitor.verify_history(offline)
+            check_wire("echo", mqtt, certs.parent)
+            monitor.snapshot(lambda s: s["online"] and s["report"] is None)
+            monitor.close()
+            simulator = Monitor(api, reader, device_ids.split(",")[2])
+            recovered = simulator.snapshot(lambda s: s["online"] and s["report"] and s["latest"] and
+                                           s["latest"]["sequence"] > snapshot["latest"]["sequence"])
+            assert recovered["report"]["bootId"] == snapshot["report"]["bootId"]
+            assert recovered["report"]["sequence"] > snapshot["report"]["sequence"]
+            snapshot = recovered
+            simulator.close()
+            print(resource + " recovery passed", flush=True)
 
     def telemetry():
         archive = folder / "diagnostics.zip"

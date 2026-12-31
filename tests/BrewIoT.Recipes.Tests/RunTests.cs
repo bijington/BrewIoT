@@ -84,6 +84,7 @@ public partial class RecipeTests
         Assert.DoesNotContain("Cascade", command.PayloadJson);
         Assert.Equal(19.123m, wire.Steps[0].TargetC);
         var stages = await db.Set<RunStage>().OrderBy(s => s.Order).ToArrayAsync();
+        Assert.Equal(stages.Select(s => (Guid?)s.Id), wire.Steps.Select(s => s.StageId));
         Assert.Equal(published.Profile.Steps.Select(s => s.Id), stages.Select(s => s.SourceStepId));
         var jobs = db.Set<ControllerJob>().Where(j => j.Id == winner.Id);
         await RejectForeignKey(() => jobs.ExecuteUpdateAsync(set => set.SetProperty(j => j.ProfileId, draft.Profile!.Id)));

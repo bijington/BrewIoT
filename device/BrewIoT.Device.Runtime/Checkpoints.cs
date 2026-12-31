@@ -2,11 +2,15 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using BrewIoT.Device.Core;
+using BrewIoT.Device.Contracts.V1;
 
 namespace BrewIoT.Device.Runtime;
 
+internal sealed record Receipt(string Fingerprint, DateTimeOffset Expires, Acknowledgement Outcome);
+
 internal sealed record Checkpoint(int Version, byte[] Command, JobPhase Phase, int Index,
-    long HeldTicks, long SeekingTicks, JobFailure Failure)
+    long HeldTicks, long SeekingTicks, JobFailure Failure,
+    Receipt[]? Receipts = null, DeviceEvent[]? Events = null)
 {
     public byte[] Encode()
     {
@@ -22,7 +26,7 @@ internal sealed record Checkpoint(int Version, byte[] Command, JobPhase Phase, i
             throw new InvalidDataException("Damaged job checkpoint.");
         var record = JsonSerializer.Deserialize(data[32..], CheckpointJson.Default.Checkpoint);
         if (record is not { Version: 1 } || !Enum.IsDefined(record.Phase) || !Enum.IsDefined(record.Failure) ||
-            record.Phase == JobPhase.Idle || (record.Phase == JobPhase.Faulted) != (record.Failure != JobFailure.None))
+            (record.Phase == JobPhase.Idle) != (record.Command.Length == 0) || (record.Phase == JobPhase.Faulted) != (record.Failure != JobFailure.None))
             throw new InvalidDataException("Invalid checkpoint state.");
         return record;
     }
@@ -36,7 +40,7 @@ internal partial class CheckpointJson : JsonSerializerContext;
 // One writer per device. Stage and flush on the same filesystem before replacing the prior file.
 public sealed class FileStateStore(string path) : IDeviceStateStore
 {
-    internal const int MaxBytes = 65536;
+    internal const int MaxBytes = 131072;
     readonly string file = Path.GetFullPath(path);
 
     public async Task<byte[]?> LoadAsync(CancellationToken cancellationToken)

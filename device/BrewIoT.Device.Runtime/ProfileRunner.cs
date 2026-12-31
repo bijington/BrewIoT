@@ -10,7 +10,7 @@ public enum JobFailure { None, Control, ReachTimeout, Storage }
 public sealed record Progress(Guid? JobId, JobPhase Phase, int StageNumber, TimeSpan Held,
     JobFailure Failure, FermentationStep? Stage);
 
-public sealed class ProfileRunner : IAsyncDisposable
+public sealed partial class ProfileRunner : IAsyncDisposable
 {
     sealed record Write(Checkpoint Data, TaskCompletionSource<bool>? Completion);
     readonly Channel<Write> writes = System.Threading.Channels.Channel.CreateBounded<Write>(128);
@@ -57,7 +57,8 @@ public sealed class ProfileRunner : IAsyncDisposable
         this.policyRevision = policyRevision;
         this.controller = controller;
         this.store = store;
-        if (saved != null)
+        RestoreJournal(saved);
+        if (saved != null && saved.Phase != JobPhase.Idle)
         {
             profile = new(saved.Command, device, policyRevision, controller.Limits);
             index = saved.Index;
@@ -71,7 +72,10 @@ public sealed class ProfileRunner : IAsyncDisposable
         writer = Task.Run(WriteLoopAsync);
     }
 
-    public async Task<bool> StartAsync(StartJobCommand command, CancellationToken ct = default)
+    public Task<bool> StartAsync(StartJobCommand command, CancellationToken ct = default) =>
+        StartCoreAsync(command, null, ct);
+
+    async Task<bool> StartCoreAsync(StartJobCommand command, Receipt? receipt, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         var candidate = new Profile(StartJobWire.Encode(command), device, policyRevision, controller.Limits);
@@ -83,6 +87,7 @@ public sealed class ProfileRunner : IAsyncDisposable
                 command.JobId == profile?.Command.JobId || command.CommandId == profile?.Command.CommandId)
                 return false;
             MqttWire.ValidateDelivery(candidate.Command, device, null, controller.Clock.UtcNow);
+            if (receipt != null) receipts.Add(receipt);
             profile = candidate;
             index = 0;
             timer = Profile.Timer(Current);
@@ -218,8 +223,9 @@ public sealed class ProfileRunner : IAsyncDisposable
 
     void Save(TaskCompletionSource<bool>? completion = null)
     {
-        var checkpoint = new Checkpoint(1, profile!.Payload, phase, index, timer!.Held.Ticks,
-            timer.Seeking.Ticks, failure);
+        CaptureTransition();
+        var checkpoint = new Checkpoint(1, profile?.Payload ?? [], phase, index, timer?.Held.Ticks ?? 0,
+            timer?.Seeking.Ticks ?? 0, failure, receipts.ToArray(), events.ToArray());
         if (!writes.Writer.TryWrite(new(checkpoint, completion)))
         {
             StorageFailed(new IOException("Checkpoint queue unavailable."));
@@ -247,6 +253,7 @@ public sealed class ProfileRunner : IAsyncDisposable
                 {
                     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                     await store.ReplaceAsync(write.Data.Encode(), timeout.Token).ConfigureAwait(false);
+                    lock (gate) committedReceipts = write.Data.Receipts ?? [];
                 }
             }
             catch (Exception ex)
