@@ -18,6 +18,16 @@ namespace BrewIoT.Device.Core
         Task ReplaceAsync(ReadOnlyMemory<byte> checkpoint, CancellationToken cancellationToken);
     }
 
+    // Arm and Feed must be local and non-blocking. A physical watchdog must independently
+    // inhibit output on expiry, even if the controller is unable to run its callback.
+    public interface IControlWatchdog
+    {
+        void Arm(TimeSpan timeout, Action expired);
+        // Replace the deadline, never extending beyond the last valid sample.
+        void Feed(TimeSpan validFor);
+        void Disarm();
+    }
+
     public interface ISafetyPolicy
     {
         bool CanRegulate(TemperatureSample? sample, TimeSpan now);

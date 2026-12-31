@@ -10,11 +10,14 @@ public sealed class SimulationClock(DateTimeOffset start) : TimeProvider, IClock
     public override long GetTimestamp() => MonotonicElapsed.Ticks;
     public override long TimestampFrequency => TimeSpan.TicksPerSecond;
 
+    internal event Action? Advanced;
+
     public void Advance(TimeSpan elapsed)
     {
         if (elapsed < TimeSpan.Zero || elapsed > DateTimeOffset.MaxValue - UtcNow)
             throw new ArgumentOutOfRangeException(nameof(elapsed));
         MonotonicElapsed += elapsed;
+        Advanced?.Invoke();
     }
 }
 

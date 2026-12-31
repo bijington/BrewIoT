@@ -20,4 +20,4 @@ The probe scenario injects a missing sample halfway through. Look for null liqui
 - Run `python3 scripts/check-boundaries.py device/BrewIoT.Device.Core device/BrewIoT.Device.Simulator shared/BrewIoT.Device.Contracts` after restoring. CI rejects extra package dependencies and unexpected project references.
 - Run the [Aspire smoke test](ASPIRE.md) for registration and publishing. The fixture provisions a separate simulator identity in the temporary database. The test peer relays the simulator's initial reports over mutual TLS using current UTC. The harness verifies persisted capabilities and observes state and a reading through authenticated SignalR. The separate scripted dispatch peer still supplies job acknowledgements.
 
-BIOT-016 implements the local safety and regulation engine. Autonomous jobs and the persistent MQTT client follow in BIOT-017 and BIOT-018. The harness has no physical commissioning capability.
+[BIOT-016](REGULATION.md) adds the local safety and regulation engine. Autonomous jobs and the persistent MQTT client follow in BIOT-017 and BIOT-018. The harness has no physical commissioning capability.
