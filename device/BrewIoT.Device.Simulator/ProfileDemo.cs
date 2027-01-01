@@ -10,7 +10,10 @@ internal static class ProfileDemo
     {
         var clock = new SimulationClock(DateTimeOffset.UnixEpoch);
         var plant = new ThermalPlant(clock);
-        var controller = new LocalController(clock, plant, plant, new DirectionalRegulator(
+        var probe = new ProbeBuffer(settings?.Sensor.CalibrationOffsetC ?? 0);
+        TemperatureSample? ReadPlant() => plant.TryReadLatest(out var value) ? value : null;
+        probe.Capture(ReadPlant);
+        var controller = new LocalController(clock, probe, plant, new DirectionalRegulator(
             settings?.Heating ?? new OutputSettings { Mode = OutputMode.Pwm, Kp = 1, Ki = 0.001 },
             settings?.Cooling ?? new OutputSettings { Mode = OutputMode.OnOff, DifferentialC = 0.2 }),
             new SimulatedWatchdog(clock), new ControlLimits(-5, 40, TimeSpan.FromSeconds(30),
@@ -32,8 +35,9 @@ internal static class ProfileDemo
             var status = runner.Status;
             if (last != (status.StageNumber, status.Phase))
             {
+                probe.TryReadLatest(out var measured);
                 Console.WriteLine($"{clock.MonotonicElapsed}  {status.StageNumber}. {status.Stage!.Name}  " +
-                    $"{status.Phase}  liquid {plant.LiquidC:F2} °C  target {status.Stage.TargetC} °C  fan {(plant.Demand.FanRequested ? "on" : "off")}");
+                    $"{status.Phase}  liquid {plant.LiquidC:F2} °C  probe {measured.Celsius:F2} °C  target {status.Stage.TargetC} °C  fan {(plant.Demand.FanRequested ? "on" : "off")}");
                 last = (status.StageNumber, status.Phase);
             }
             if (status.Phase == JobPhase.Completed && plant.Demand.SignedFraction == 0)
@@ -43,6 +47,7 @@ internal static class ProfileDemo
             // Only the demo waits. The control loop itself never waits for storage.
             if (tick % 6 == 0 && !await runner.FlushAsync()) return 1;
             clock.Advance(TimeSpan.FromSeconds(10));
+            probe.Capture(ReadPlant);
             runner.Tick();
         }
         return 1;

@@ -22,7 +22,7 @@ Physical loads remain out of scope. Commissioning requires verified polarity, sa
 
 ## Deployment settings
 
-Start with the [disabled example](../device/BrewIoT.Device.Pi/appsettings.example.json). Keep the deployment copy outside source control. The Pi command validates a file and exits without accessing hardware. The simulator accepts the same file and uses only the output and timing settings. No API, database or website settings are required.
+Start with the [disabled example](../device/BrewIoT.Device.Pi/appsettings.example.json). Keep the deployment copy outside source control. The Pi command validates a file and exits without accessing hardware. The simulator accepts the same file and uses the calibration offset, output modes and timing settings. No API, database or website settings are required.
 
 ```sh
 dotnet run --project device/BrewIoT.Device.Pi -- --check device/BrewIoT.Device.Pi/appsettings.example.json
@@ -38,7 +38,7 @@ For a custom simulation append the file path after **profile**. The disabled exa
 }
 ```
 
-- Sensor describes one MAX31865 with Pt100 or Pt1000, 2/3/4 wires, positive reference resistance in ohms, nonnegative SPI bus and chip select, and a finite calibration offset in °C. No physical reading or calibration is performed.
+- Sensor describes one MAX31865 with Pt100 or Pt1000, 2/3/4 wires, positive reference resistance in ohms, nonnegative SPI bus and chip select, and a finite calibration offset in °C. The simulated profile shows both the plant temperature and the corrected probe value. ProbeBuffer applies the offset once, preserving acquisition time. The regulator reads the last complete sample without waiting for a conversion. Missing, failed or non-finite conversions clear it. If conversion stalls, the existing sample lifetime still applies. No physical reading or calibration is performed.
 - Disabled requests zero. OnOff uses hysteresis and requires a positive DifferentialC. Mark compressor cooling with Compressor set to true. This requires OnOff and positive MinimumOnSeconds and MinimumOffSeconds. The same minimum times apply to both directions. The check cannot detect undeclared equipment or verify manufacturer limits.
 - Pwm represents fractional PID demand. TimeProportional converts that demand into on/off requests with a positive WindowSeconds, sampling duty once per window. Timing is quantised to control ticks (10 seconds in the demo) and subject to controller interlocks. No electrical waveform is generated.
 - PID uses Kp > 0 and optional nonnegative Ki and Kd, with °C and seconds as inputs and a unit fraction as output. Integral headroom is bounded. Derivative uses the measured temperature. Reaching or crossing target resets the departing direction. A stop resets both.
