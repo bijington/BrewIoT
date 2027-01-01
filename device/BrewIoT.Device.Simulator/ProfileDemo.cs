@@ -16,10 +16,9 @@ internal static class ProfileDemo
         var controller = new LocalController(clock, probe, plant, new DirectionalRegulator(
             settings?.Heating ?? new OutputSettings { Mode = OutputMode.Pwm, Kp = 1, Ki = 0.001 },
             settings?.Cooling ?? new OutputSettings { Mode = OutputMode.OnOff, DifferentialC = 0.2 }),
-            new SimulatedWatchdog(clock), new ControlLimits(-5, 40, TimeSpan.FromSeconds(30),
-                TimeSpan.FromSeconds(25),
-                TimeSpan.FromSeconds(settings?.MinimumOnSeconds ?? 0),
-                TimeSpan.FromSeconds(settings?.MinimumOffSeconds ?? 0), 1, 1));
+            new SimulatedWatchdog(clock), settings?.CreateLimits() ??
+                new ControlLimits(-5, 40, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(25),
+                    TimeSpan.Zero, TimeSpan.Zero, 1, 1));
         var command = new StartJobCommand(1, "startJob", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
             Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 1, clock.UtcNow, clock.UtcNow.AddMinutes(1),
             [
@@ -28,7 +27,11 @@ internal static class ProfileDemo
                 new(3, "Chill", "coldCrash", 15, 0.5m, "cool", "fromTarget", 600, 60, 21600)
             ]);
         await using var runner = await ProfileRunner.OpenAsync(command.DeviceId, 1, controller, new MemoryStateStore());
-        if (!await runner.StartAsync(command)) return 1;
+        if (!await runner.StartAsync(command))
+        {
+            Console.Error.WriteLine($"Profile start rejected. Controller fault: {controller.Fault}");
+            return 1;
+        }
         (int, JobPhase)? last = null;
         for (var tick = 0; tick < 3600; tick++)
         {
@@ -42,7 +45,11 @@ internal static class ProfileDemo
             }
             if (status.Phase == JobPhase.Completed && plant.Demand.SignedFraction == 0)
                 return await runner.FlushAsync() ? 0 : 1;
-            if (status.Phase == JobPhase.Faulted) return 1;
+            if (status.Phase == JobPhase.Faulted)
+            {
+                Console.Error.WriteLine($"Profile stopped. Controller fault: {controller.Fault}");
+                return 1;
+            }
             // Pace virtual time so a fast simulation cannot outrun the checkpoint worker.
             // Only the demo waits. The control loop itself never waits for storage.
             if (tick % 6 == 0 && !await runner.FlushAsync()) return 1;

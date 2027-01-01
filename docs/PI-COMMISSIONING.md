@@ -2,7 +2,7 @@
 
 **BIOT-026 is partial.** No hardware is confirmed. This plan authorises no wiring, powered checks or use of physical loads. Every pending value blocks approval of the corresponding gate. Record model and manual revision or other evidence alongside each answer. Keep device identifiers and secrets out of source control.
 
-The Pi command now validates [deployment settings](REGULATION.md#deployment-settings) only. Confirm the chamber fan rating, driver and safe state separately. Identify any required heatsink fan, independent supply, failure detection and run-on time before choosing an adapter.
+The example temperature and timing limits exercise simulation only. All physical settings below remain pending. The Pi command now validates [deployment settings](REGULATION.md#deployment-settings) only. Confirm the chamber fan rating, driver and safe state separately. Identify any required heatsink fan, independent supply, failure detection and run-on time before choosing an adapter.
 
 ## What the software establishes
 

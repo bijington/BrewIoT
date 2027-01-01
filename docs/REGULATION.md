@@ -22,14 +22,14 @@ Physical loads remain out of scope. Commissioning requires verified polarity, sa
 
 ## Deployment settings
 
-Start with the [disabled example](../device/BrewIoT.Device.Pi/appsettings.example.json). Keep the deployment copy outside source control. The Pi command validates a file and exits without accessing hardware. The simulator accepts the same file and uses the calibration offset, output modes and timing settings. No API, database or website settings are required.
+Start with the [disabled example](../device/BrewIoT.Device.Pi/appsettings.example.json). Keep the deployment copy outside source control. The Pi command validates a file and exits without accessing hardware. The simulator accepts the same file and uses the calibration offset, output modes, temperature limits and timing settings. No API, database or website settings are required.
 
 ```sh
 dotnet run --project device/BrewIoT.Device.Pi -- --check device/BrewIoT.Device.Pi/appsettings.example.json
 dotnet run --project device/BrewIoT.Device.Simulator -- profile
 ```
 
-For a custom simulation append the file path after **profile**. The disabled example cannot complete a heating and cooling profile. To reproduce the built-in simulation, replace the two output objects with these simulation-only values.
+For a custom simulation append the file path after **profile**. The disabled example fails preflight because the demonstration requires both outputs. To reproduce the built-in simulation, replace the two output objects with these simulation-only values.
 
 ```json
 {
@@ -38,6 +38,7 @@ For a custom simulation append the file path after **profile**. The disabled exa
 }
 ```
 
+- Safety is required. MinimumC and MaximumC are exclusive limits for corrected readings and stage targets. SampleLifetimeSeconds and WatchdogTimeoutSeconds must be positive integers. The earlier deadline applies. The demo advances ten seconds per tick, so a deadline of ten seconds or less trips the simulated watchdog. The example values are for simulation only. They carry no approval for physical equipment.
 - Sensor describes one MAX31865 with Pt100 or Pt1000, 2/3/4 wires, positive reference resistance in ohms, nonnegative SPI bus and chip select, and a finite calibration offset in °C. The simulated profile shows both the plant temperature and the corrected probe value. ProbeBuffer applies the offset once, preserving acquisition time. The regulator reads the last complete sample without waiting for a conversion. Missing, failed or non-finite conversions clear it. If conversion stalls, the existing sample lifetime still applies. No physical reading or calibration is performed.
 - Disabled requests zero. OnOff uses hysteresis and requires a positive DifferentialC. Mark compressor cooling with Compressor set to true. This requires OnOff and positive MinimumOnSeconds and MinimumOffSeconds. The same minimum times apply to both directions. The check cannot detect undeclared equipment or verify manufacturer limits.
 - Pwm represents fractional PID demand. TimeProportional converts that demand into on/off requests with a positive WindowSeconds, sampling duty once per window. Timing is quantised to control ticks (10 seconds in the demo) and subject to controller interlocks. No electrical waveform is generated.

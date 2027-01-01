@@ -7,7 +7,7 @@ using BrewIoT.Device.Simulator;
 if (args is ["profile", var path])
 {
     try { return await ProfileDemo.RunAsync(ControllerSettings.Load(path)); }
-    catch (Exception ex) when (ex is System.Text.Json.JsonException or ArgumentException or IOException or UnauthorizedAccessException)
+    catch (Exception ex) when (ex is System.Text.Json.JsonException or ArgumentException or InvalidDataException or IOException or UnauthorizedAccessException)
     {
         Console.Error.WriteLine(ex.Message);
         return 2;

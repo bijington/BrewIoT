@@ -87,13 +87,35 @@ public sealed class DirectionalRegulatorTests
                                 "SpiBus": 0, "ChipSelect": 1, "CalibrationOffsetC": -0.1 },
                     "Heating": { "Mode": "Disabled" },
                     "Cooling": { "Mode": "OnOff", "Compressor": true, "DifferentialC": 1 },
+                    "Safety": { "MinimumC": 1, "MaximumC": 28, "SampleLifetimeSeconds": 12, "WatchdogTimeoutSeconds": 15 },
                     "MinimumOnSeconds": 60,
                     "MinimumOffSeconds": {{off}}
                 }
                 """);
-            if (valid) Assert.True(ControllerSettings.Load(path).Cooling.Compressor);
+            if (valid)
+            {
+                var limits = ControllerSettings.Load(path).CreateLimits();
+                Assert.Equal(1, limits.MinimumC);
+                Assert.Equal(28, limits.MaximumC);
+                Assert.Equal(TimeSpan.FromSeconds(12), limits.SampleLifetime);
+                Assert.Equal(TimeSpan.FromSeconds(15), limits.WatchdogTimeout);
+                Assert.Equal(0, limits.HeatLimit);
+                Assert.Equal(1, limits.CoolLimit);
+            }
             else Assert.Throws<ArgumentException>(() => ControllerSettings.Load(path));
         }
         finally { File.Delete(path); }
+    }
+
+    [Theory]
+    [InlineData(20, 20, 10, 10)]
+    [InlineData(30, 20, 10, 10)]
+    [InlineData(0, 20, 0, 10)]
+    [InlineData(0, 20, 10, -1)]
+    public void RejectsInvalidSafetySettings(double minimum, double maximum, int lifetime, int watchdog)
+    {
+        var settings = new ControllerSettings(new("Pt100", 3, 430, 0, 0, 0), new(), new(), 0, 0,
+            new(minimum, maximum, lifetime, watchdog));
+        Assert.Throws<ArgumentException>(() => settings.CreateLimits());
     }
 }
