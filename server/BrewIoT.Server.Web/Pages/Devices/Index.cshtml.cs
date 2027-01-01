@@ -1,22 +1,46 @@
-using BrewIoT.Shared.Models;
-using Microsoft.AspNetCore.Mvc.RazorPages;
+using BrewIoT.Shared.Models.V1;
+using Microsoft.AspNetCore.Mvc;
 
-namespace BrewIoT.Server.Web.Pages.Devices
+namespace BrewIoT.Server.Web.Pages.Devices;
+
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public sealed class IndexModel(OperatorSessions sessions) : Microsoft.AspNetCore.Mvc.RazorPages.PageModel
 {
-    public class IndexModel : PageModel
+    OperatorClient Api => sessions.Find(User)!.Client;
+    public DeviceDto[] Items { get; private set; } = [];
+    public int Offset { get; private set; }
+
+    public Task<IActionResult> OnGetAsync(int offset, CancellationToken ct)
     {
-        private readonly DeviceApiClient _deviceApiClient;
+        Offset = Math.Max(0, offset);
+        return CallAsync(async () => Items = await Api.DevicesAsync(Offset, ct: ct), redirect: false);
+    }
 
-        public IndexModel(DeviceApiClient deviceApiClient)
+    public Task<IActionResult> OnPostRegisterAsync(DeviceCreate input, CancellationToken ct) =>
+        CallAsync(() => Api.RegisterAsync(input, ct));
+
+    public Task<IActionResult> OnPostRenameAsync(Guid id, DeviceEdit input, CancellationToken ct) =>
+        CallAsync(() => Api.RenameAsync(id, input, ct));
+
+    public Task<IActionResult> OnPostArchiveAsync(Guid id, long version, CancellationToken ct) =>
+        CallAsync(() => Api.ArchiveDeviceAsync(id, version, ct));
+
+    async Task<IActionResult> CallAsync(Func<Task> action, bool redirect = true)
+    {
+        if (!ModelState.IsValid) return Page();
+        try
         {
-            _deviceApiClient = deviceApiClient;
+            await action();
+            if (redirect) return RedirectToPage();
         }
-
-        public IList<Device> Devices { get;set; } = default!;
-
-        public async Task OnGetAsync()
+        catch (HttpRequestException error)
         {
-            Devices = await _deviceApiClient.GetDevicesAsync();
+            ModelState.AddModelError("", $"API request failed ({error.StatusCode?.ToString() ?? "unavailable"}). Check credentials and input or reload.");
         }
+        catch (OperationCanceledException) when (!HttpContext.RequestAborted.IsCancellationRequested)
+        {
+            ModelState.AddModelError("", "API timed out. Reload to check the result.");
+        }
+        return Page();
     }
 }

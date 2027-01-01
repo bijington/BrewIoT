@@ -95,6 +95,19 @@ class EditorFields(HTMLParser):
             self.active = False
 
 
+def devices():
+    def submit(action, **fields):
+        fields["__RequestVerificationToken"] = csrf(page("/Devices"))
+        return page("/Devices?handler=" + action, fields)
+
+    listing = submit("Register", Name="Vessel", Platform="Pi", FirmwareVersion="1", ProtocolVersion=1)
+    row = next(form for form in listing.split("</form>") if 'value="Vessel"' in form)
+    device = re.search(r'name="id" value="([^"]+)"', row)[1]
+    version = re.search(r'name="Version" value="(\d+)"', row)[1]
+    assert "Tank" in submit("Rename", id=device, Version=version, Name="Tank")
+    assert "Conflict" in submit("Archive", id=device, Version=version)
+
+
 def recipes():
     def fields(body):
         return EditorFields(body).values
@@ -169,6 +182,7 @@ with tempfile.TemporaryDirectory(prefix="brew-session-") as directory:
             home = login(reader)
             assert "Test vessel" in home and "Signed in as reader" in home
             assert "Sign in to BrewIoT" in page("/Recipes")
+            assert "Sign in to BrewIoT" in page("/Devices")
             assert any(c.name == "__Host-BrewIoT" and c.secure and (c.has_nonstandard_attr("HttpOnly") or c.has_nonstandard_attr("httponly")) for c in jar)
             stream = browser.open(web + "/?handler=Watch&id=" + device, timeout=35)
             assert stream.readline().strip() == b"data: Offline"
@@ -190,6 +204,7 @@ with tempfile.TemporaryDirectory(prefix="brew-session-") as directory:
                 assert "Sign in to BrewIoT" in page("/")
                 assert "Signed in as operator" in login(operator)
                 recipes()
+                devices()
     untrusted = folder / "untrusted.pem"
     badkey = folder / "untrusted.key"
     subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",

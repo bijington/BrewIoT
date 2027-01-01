@@ -4,9 +4,9 @@ BIOT-010 starts from M2 commit `73ef59f`. Web and MAUI register the same `Operat
 
 ## Access
 
-Provide distinct randomly generated bearer tokens through protected configuration under `Authentication__ReaderToken` and `Authentication__OperatorToken`. Generate at least 32 random bytes per role and encode as hex. Missing credentials or configured tokens shorter than 32 characters grant no access. Send the appropriate token in the Authorization header using the Bearer scheme. Use HTTPS. Development harnesses explicitly enable loopback-only HTTP authentication. Never proxy untrusted traffic to this development setup, expose legacy routes publicly, or embed credentials in the browser or source. Rotate by replacing secrets and restarting the API.
+Provide distinct randomly generated bearer tokens through protected configuration under `Authentication__ReaderToken` and `Authentication__OperatorToken`. Generate at least 32 random bytes per role and encode as hex. Missing credentials or configured tokens shorter than 32 characters grant no access. Send the appropriate token in the Authorization header using the Bearer scheme. Use HTTPS. Development harnesses explicitly enable loopback-only HTTP authentication. Never proxy untrusted traffic to this development setup, or embed credentials in the browser or source. Rotate by replacing secrets and restarting the API.
 
-The role tokens are a local interim mechanism. They do not identify individual users. Legacy controller endpoints require Operator during client migration.
+The role tokens are a local interim mechanism. They do not identify individual users.
 
 ## Routes under /api/v1
 
@@ -50,7 +50,7 @@ A cancel before any dispatch reservation closes the intent with terminalReason `
 
 ## Verification
 
-Build BrewIoT.Server.slnf, run both test projects and follow [database smoke instructions](DATABASE.md) on temporary SQLite and disposable PostgreSQL. Smoke tests use ephemeral role tokens. They verify access control, draft preservation, remapped links, stale and archived edits, policy intent and blocked offline jobs. Run the [Aspire smoke workflow](ASPIRE.md) for live authenticated dispatch with a simulated controller.
+Build BrewIoT.Server.slnf, run both test projects and follow [database smoke instructions](DATABASE.md) on temporary SQLite and disposable PostgreSQL. Run `python3 scripts/smoke-sessions.py` for authenticated Razor forms over HTTPS. Smoke tests use ephemeral role tokens. They verify access control, draft preservation, remapped links, stale and archived edits, policy intent and blocked offline jobs. Run the [Aspire smoke workflow](ASPIRE.md) for live authenticated dispatch with a simulated controller.
 
 See [monitoring](MONITORING.md#read-contract) for the v1 snapshot, history and SignalR contracts.
 

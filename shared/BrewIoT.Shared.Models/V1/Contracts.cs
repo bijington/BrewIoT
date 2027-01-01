@@ -1,3 +1,4 @@
+using BrewIoT.Shared.Models.Http.V1;
 using System;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -35,7 +36,6 @@ public sealed record JobStageDto(Guid Id, int Order, Guid SourceStepId, string S
 public sealed record JobCommandDto(Guid CommandId, string Type, string Status, DateTimeOffset? AcknowledgedUtc,
     string? RejectionReason);
 public sealed record SessionDto(bool CanOperate);
-public sealed record StartRequest(Guid DeviceId, Guid BatchId);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true, AllowDuplicateProperties = false)]
@@ -59,7 +59,7 @@ public sealed record StartRequest(Guid DeviceId, Guid BatchId);
 [JsonSerializable(typeof(DeviceDto[]))]
 [JsonSerializable(typeof(PolicyEdit))]
 [JsonSerializable(typeof(PolicyDto))]
-[JsonSerializable(typeof(StartRequest))]
+[JsonSerializable(typeof(StartJobRequest))]
 [JsonSerializable(typeof(JobDto))]
 [JsonSerializable(typeof(SessionDto))]
 [JsonSerializable(typeof(DeviceSnapshot))]

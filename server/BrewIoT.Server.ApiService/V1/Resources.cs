@@ -1,3 +1,4 @@
+using BrewIoT.Shared.Models.Http.V1;
 using BrewIoT.Server.Data.Contexts;
 using BrewIoT.Server.Data.Runs;
 using BrewIoT.Server.Recipes;
@@ -117,7 +118,7 @@ internal static partial class OperatorApi
                 command.AcknowledgedUtc, command.RejectionReason));
     }
 
-    static async Task<IResult> StartJob(StartRequest input, BrewContext db, DispatchStore store,
+    static async Task<IResult> StartJob(StartJobRequest input, BrewContext db, DispatchStore store,
         IServiceProvider services, CancellationToken ct)
     {
         var batch = await db.Set<BrewBatch>().FindAsync([input.BatchId], ct);

@@ -8,7 +8,6 @@ builder.AddServiceDefaults();
 
 // Add services to the container.
 builder.Services.AddSingleton<OperatorSessions>();
-builder.Services.AddHttpContextAccessor();
 builder.Services.AddAuthentication("Cookies").AddCookie("Cookies", options =>
 {
     options.LoginPath = "/SignIn";
@@ -48,14 +47,6 @@ builder.Services.AddHttpClient<BrewIoT.Shared.Models.V1.OperatorClient>(client =
     client.BaseAddress = address;
     client.DefaultRequestHeaders.Authorization = new("Bearer", builder.Configuration["Preview:Token"]);
 });
-
-builder.Services.AddHttpClient<DeviceApiClient>((services, client) =>
-{
-    var principal = services.GetRequiredService<IHttpContextAccessor>().HttpContext?.User;
-    var session = services.GetRequiredService<OperatorSessions>().Find(principal)
-        ?? throw new InvalidOperationException("Session required.");
-    session.Configure(client);
-}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 
 if (builder.Configuration.GetValue<bool>("Health:CheckApi"))
     builder.Services.AddHealthChecks().AddCheck<ApiHealth>("api", timeout: TimeSpan.FromSeconds(5));

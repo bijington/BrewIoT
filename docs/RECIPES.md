@@ -1,7 +1,7 @@
 # Recipe persistence (BIOT-007)
 
 The M2 branch starts at M1 commit `4db8618e03e464b7570cc9e9694ba710248a4c0a`.
-The API still uses SQLite and the existing integer recipe tables. The additive migration creates separate UUID-based beer recipes and versions. Provider selection and legacy conversion belong to BIOT-009. HTTP operations belong to BIOT-010.
+Both providers use UUIDs for recipes and versions. See [database setup](DATABASE.md).
 
 ## Write boundary
 
@@ -13,11 +13,11 @@ A published recipe may omit a profile. Publication grants no permission to run a
 
 ## Verification
 
-Run `dotnet test tests/BrewIoT.Recipes.Tests`. SQLite uses a temporary file and upgrades a seeded legacy database. Set `BREWIOT_TEST_POSTGRES` to an Npgsql connection string for a disposable database with permission to create schemas. The test creates and removes its own randomly named schema. Without that variable the PostgreSQL test reports a skip. CI supplies a PostgreSQL 17 service.
+Run `dotnet test tests/BrewIoT.Recipes.Tests`. SQLite uses a new temporary file. Set `BREWIOT_TEST_POSTGRES` to an Npgsql connection string for a disposable database with permission to create schemas. The test creates and removes its own randomly named schema. Without that variable the PostgreSQL test reports a skip. CI supplies a PostgreSQL 17 service.
 
 Both provider tests apply migrations and check for model drift. When changing mappings, scaffold both contexts from `server/BrewIoT.Server.Data` with dotnet-ef 11.0.1 and review the generated SQL before deployment.
 
 ```sh
-dotnet ef migrations add ChangeName --context BrewContext --output-dir Migrations
+dotnet ef migrations add ChangeName --context BrewContext --output-dir Migrations/Sqlite
 dotnet ef migrations add ChangeName --context PostgresBrewContext --output-dir Migrations/Postgres
 ```

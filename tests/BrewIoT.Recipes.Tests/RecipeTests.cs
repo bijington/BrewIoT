@@ -4,8 +4,6 @@ using BrewIoT.Server.Data.Contexts;
 using BrewIoT.Server.Data.Recipes;
 using BrewIoT.Server.Recipes;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
 using Xunit;
 
@@ -117,11 +115,7 @@ public partial class RecipeTests
         {
             var factory = new BrewContextFactory("Sqlite", $"Data Source={path};Pooling=False", false);
             await using var db = factory.CreateDbContext();
-            await db.GetService<IMigrator>().MigrateAsync("20251112192245_InitialCreate");
-            db.Recipes.Add(new() { Name = "Legacy" });
-            await db.SaveChangesAsync();
             await exercise(factory);
-            Assert.Equal("Legacy", (await db.Recipes.AsNoTracking().SingleAsync()).Name);
         }
         finally { File.Delete(path); }
     }
@@ -153,11 +147,7 @@ public partial class RecipeTests
         await db.Database.ExecuteSqlRawAsync(create);
         try
         {
-            await db.GetService<IMigrator>().MigrateAsync("20261230152716_PostgresInitial");
-            db.Recipes.Add(new() { Name = "Legacy" });
-            await db.SaveChangesAsync();
             await exercise(factory);
-            Assert.Equal("Legacy", (await db.Recipes.AsNoTracking().SingleAsync()).Name);
         }
         finally { await db.Database.ExecuteSqlRawAsync(drop); }
     }
@@ -169,6 +159,7 @@ public partial class RecipeTests
     {
         await using var db = factory.CreateDbContext();
         await db.Database.MigrateAsync();
+        Assert.Single(await db.Database.GetAppliedMigrationsAsync());
         Assert.False(db.Database.HasPendingModelChanges());
         var store = new RecipeStore(factory, new Clock());
         var v = Complete();

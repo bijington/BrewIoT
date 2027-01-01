@@ -38,9 +38,6 @@ public sealed class ClientSession : IDisposable
         }
     }
 
-    public void Configure(HttpClient http) =>
-        (Connection ?? throw new InvalidOperationException("Sign in first.")).Configure(http);
-
     public void Forget()
     {
         Dispose();

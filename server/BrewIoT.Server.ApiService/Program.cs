@@ -4,7 +4,6 @@ using BrewIoT.Server.ApiService.V1;
 using Microsoft.AspNetCore.Authentication;
 using BrewIoT.Server.Data.Contexts;
 using Microsoft.EntityFrameworkCore;
-using BrewIoT.Server.Data.Legacy;
 using BrewIoT.Server.Data.Recipes;
 using BrewIoT.Server.Data.Runs;
 
@@ -52,7 +51,6 @@ if (builder.Configuration["Broker:Endpoint"] != null)
     builder.Services.AddHealthChecks().AddCheck<BrokerConnection>("mqtt");
 }
 
-builder.Services.AddControllers();
 builder.Services.AddAuthentication("Bearer").AddScheme<AuthenticationSchemeOptions, OperatorAuthentication>("Bearer", null);
 builder.Services.AddAuthorization();
 builder.Services.ConfigureHttpJsonOptions(options =>
@@ -75,13 +73,6 @@ using (var scope = app.Services.CreateScope())
     var dbContext = scope.ServiceProvider.GetRequiredService<BrewContext>();
     var ct = app.Lifetime.ApplicationStopping;
     await dbContext.Database.MigrateAsync(ct);
-    if (args.Contains("--import-legacy"))
-    {
-        var report = await LegacyImporter.ImportAsync(dbContext, TimeProvider.System, ct);
-        Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(report));
-        Environment.ExitCode = report.Review.Count == 0 ? 0 : 2;
-        return;
-    }
     if (args.Contains("--migrate-only")) return;
 }
 
@@ -99,6 +90,5 @@ app.MapOperatorApi();
 app.MapHub<MonitoringHub>(BrewIoT.Shared.Models.V1.Monitoring.HubPath).RequireAuthorization();
 
 app.MapDefaultEndpoints();
-app.MapControllers().RequireAuthorization(policy => policy.RequireRole("Operator"));
 
 await app.RunAsync();
