@@ -23,6 +23,8 @@ Use [reader or operator credentials](OPERATOR-API.md) in the Authorization heade
 | devices/{id}/buckets | Same range semantics, minutes of 1, 5, 15, 60, 360 or 1440, at most 90 days, 1,000 buckets and one million input samples |
 | jobs/{id}/events | Event ID, device, job, boot, sequence, stage ID, event type, reason code and timestamps, ordered by occurrence, sequence and ID |
 
+Snapshot requested states use lower camel case. Telemetry over five seconds ahead of server time is discarded before advancing the sequence.
+
 Readings and buckets accept an optional jobId to isolate one run on a controller. Jobs, readings and events accept offset and limit (default 25, maximum 100). Buckets start at from. Missing intervals are omitted. Each bucket includes sample and valid liquid counts, liquid minimum, mean and maximum, mean target and a fault indicator. Null readings do not contribute to averages. Both providers stream the indexed range into bounded accumulators.
 
 Connect SignalR to `/api/v1/live` and stream `Watch(deviceId)` using the constants in Monitoring. Each subscription begins with a DeviceSnapshot and checks for changes every two seconds. Unchanged projections repeat every ten seconds so the [shared watcher](CLIENT-SESSIONS.md) can detect a stalled subscription. Intermediate transitions may coalesce. Use the event query for history. Reconnect by starting a new stream and replacing local state with the first item. An offline or stale report is null. Latest is timestamped history and may still be present. A heartbeat alone does not restore a stale report.

@@ -140,7 +140,7 @@ internal sealed class Snapshots(IDbContextFactory<BrewContext> factory, TimeProv
                     await OperatorApi.LatestCommand(db, jobId, ct));
             }
         }
-        return new(id, online, row.LastSeenUtc, row.Job, row.Intent?.ToString(), report,
+        return new(id, online, row.LastSeenUtc, row.Job, row.Intent is { } intent ? RecipeMapper.Code(intent) : null, report,
             latest == null ? null : OperatorApi.Sample(latest), progress);
     }
 }

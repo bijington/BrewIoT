@@ -35,6 +35,60 @@ public sealed class DeviceJournalTests
         new(1, "configurePolicy", Guid.NewGuid(), id, clock.UtcNow, clock.UtcNow.AddMinutes(2), 2, mode, 15, maximum);
 
     [Theory]
+    [InlineData(JobPhase.Idle)]
+    [InlineData(JobPhase.Cancelled)]
+    [InlineData(JobPhase.Completed)]
+    [InlineData(JobPhase.RecoveryRequired)]
+    public async Task StopSurvivesRestartAndBlocksDirectAndRemoteExecution(JobPhase phase)
+    {
+        var plant = new ThermalPlant(clock);
+        LocalController Controller() => new(clock, plant, plant, new HysteresisRegulator(0.2),
+            new SimulatedWatchdog(clock), new ControlLimits(-5, 40, TimeSpan.FromSeconds(30),
+                TimeSpan.FromSeconds(20), default, default, 1, 1));
+        var command = Start();
+        var first = Controller();
+        await using (var runner = await ProfileRunner.OpenAsync(id, 1, first, store))
+        {
+            if (phase != JobPhase.Idle) Assert.True(await runner.StartAsync(command));
+            if (phase == JobPhase.Cancelled) Assert.True(runner.Cancel());
+            if (phase == JobPhase.Completed)
+            {
+                for (var i = 0; i < 600; i++)
+                {
+                    clock.Advance(TimeSpan.FromSeconds(1));
+                    runner.Tick();
+                }
+                Assert.Equal(phase, runner.Status.Phase);
+            }
+            if (phase != JobPhase.RecoveryRequired) first.Stop();
+        }
+        if (phase == JobPhase.RecoveryRequired)
+        {
+            var second = Controller();
+            await using var recovered = await ProfileRunner.OpenAsync(id, 1, second, store);
+            second.Stop();
+        }
+        var local = Controller();
+        await using var next = await ProfileRunner.OpenAsync(id, 1, local, store);
+        Assert.Equal(phase, next.Status.Phase);
+        Assert.Equal((long)ControlFault.LocalStop, next.Snapshot().FaultFlags);
+        Assert.False(local.TryRecover());
+        if (phase == JobPhase.RecoveryRequired)
+        {
+            Assert.False(next.Resume());
+            Assert.False((await next.DispatchAsync(MqttWire.Encode(Control("resumeJob", command.JobId))))!.Accepted);
+        }
+        else
+        {
+            Assert.False(await next.StartAsync(Start()));
+            Assert.False((await next.DispatchAsync(MqttWire.Encode(Start())))!.Accepted);
+        }
+        Assert.Equal(0, plant.Demand.SignedFraction);
+        Assert.True(local.ResetFault());
+        Assert.True(phase == JobPhase.RecoveryRequired ? next.Resume() : await next.StartAsync(Start()));
+    }
+
+    [Theory]
     [InlineData("pause", null, 15)]
     [InlineData("continue", 25L, 25)]
     public async Task OfflineDeadlineFreezesUntilExplicitOnlineResume(string mode, long? maximum, int limit)

@@ -321,6 +321,7 @@ def check_stack(folder):
             if status(web + "/Recipes") != 403:
                 raise RuntimeError("Plain HTTP must not expose operator pages")
             monitor = Monitor(api, reader, device_ids.split(",")[0])
+            assert json.loads(monitor.request("recipes")), "Seeded recipe missing after recovery"
             offline = monitor.snapshot(lambda s: True)
             assert not offline["online"] and offline["report"] is None
             monitor.verify_history(offline)

@@ -142,6 +142,13 @@ namespace BrewIoT.Device.Core
 
         // Normal pause, cancellation and completion. Local stop requires explicit acknowledgement.
         public void Disable() { lock (gate) ShutDown(ControlFault.None); }
+        // Restore through the same latch as a live trip. Never clear a fault detected during boot.
+        public void RestoreFault(ControlFault previous)
+        {
+            lock (gate)
+                if (previous != ControlFault.None) ShutDown(previous);
+        }
+
         public void Stop() { lock (gate) ShutDown(ControlFault.LocalStop); }
 
         // Remote acknowledgement may only clear recoverable sensor faults.
