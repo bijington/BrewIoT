@@ -13,11 +13,24 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
 
 root = Path(__file__).resolve().parents[1]
+
+
+def report_failure(kind, error, trace):
+    # Public annotations contain only source locations. Never include tokens, HTTP bodies or child process arguments.
+    frames = [f for f in traceback.extract_tb(trace) if f.filename == __file__]
+    where = " > ".join(f"{f.name}:{f.lineno}" for f in frames)
+    print(f"::error::Session smoke {kind.__name__} at {where}", flush=True)
+    sys.__excepthook__(kind, error, trace)
+
+
+if os.environ.get("GITHUB_ACTIONS") == "true":
+    sys.excepthook = report_failure
 
 
 def origin():
@@ -123,7 +136,10 @@ def jobs(device):
 
     assert "Signed in as operator" in login(operator)
     deadline = time.monotonic() + 30
-    while not call(f"devices/{device}/snapshot")["report"]:
+    while True:
+        snapshot = call(f"devices/{device}/snapshot")
+        if snapshot["online"] and snapshot["report"] and not snapshot.get("activeJobId"):
+            break
         if time.monotonic() > deadline:
             raise TimeoutError("No fresh simulator state")
         time.sleep(0.5)
@@ -266,7 +282,8 @@ with tempfile.TemporaryDirectory(prefix="brew-session-") as directory:
     browser = urllib.request.build_opener(urllib.request.HTTPSHandler(context=tls), urllib.request.HTTPCookieProcessor(jar))
     api, web = origin(), origin()
     operator, reader = secrets.token_hex(32), secrets.token_hex(32)
-    config = dict(Diagnostics__DashboardUrl="https://localhost:18888/", Authentication__OperatorToken=operator, Authentication__ReaderToken=reader,
+    config = dict(Diagnostics__DashboardUrl="https://localhost:18888/",
+                  Authentication__OperatorToken=operator, Authentication__ReaderToken=reader,
                   ConnectionStrings__BrewDb="Data Source=" + str(folder / "data.db"))
     if sys.argv[1:2] == ["--jobs"]:
         database, mqtt, certs, simulator = sys.argv[2:]
