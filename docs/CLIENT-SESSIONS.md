@@ -28,7 +28,7 @@ The API checks each credential and exposes `GET /api/v1/session` with `canOperat
 
 The website verifies the token and stores it in a bounded, in-process session. A Secure, HttpOnly, SameSite Strict cookie identifies the session. Sign out, expiry after 30 minutes, cache eviction or a web restart requires sign-in again. Razor form POSTs use anti-forgery validation. The website relays status to the browser via same-origin server-sent events. Browser scripts receive no API token.
 
-MAUI saves the validated HTTPS origin and token together in platform SecureStorage. It checks the saved pair at launch. Editing the address clears the token input. Sign out removes the pair. There is no plaintext fallback. HTTP redirects are disabled and hub requests must remain on the configured origin.
+**Sign in and save** stores the validated HTTPS origin and token together in platform SecureStorage. MAUI checks this pair at launch. Editing the address clears the token input. **Sign out and forget** removes the pair. If secure storage is unavailable, explicitly select **Sign in for this session only**. This keeps credentials in memory and leaves any previously saved connection untouched. Use **Forget saved connection** to remove it separately. There is no plaintext fallback. HTTP redirects are disabled and hub requests must remain on the configured origin.
 
 The shared watcher reads a fresh snapshot before every SignalR subscription. The hub confirms unchanged status every ten seconds. A lost stream clears the live projection and retries with backoff up to 30 seconds. Authentication and certificate failures require intervention. The watcher never replays mutations. Unconfirmed starts and cancellations remain visible even if the device is offline.
 
@@ -47,5 +47,13 @@ To enable **Open Aspire diagnostics**, configure the API with \`Diagnostics__Das
 ## Verification
 
 Build `BrewIoT.Server.slnf`, then run `dotnet test tests/BrewIoT.Contracts.Tests`, `python3 scripts/smoke-sessions.py`, `python3 scripts/preview.py --test` and the API and Aspire smoke suites. The HTTPS test uses an existing trusted localhost development certificate on macOS and a disposable test certificate scoped to child processes on Linux. It checks both roles, rejected credentials and certificate, anti-forgery, logout and a stream through API restart.
+
+Run the web frontend from published output in Production. For example, run `dotnet publish server/BrewIoT.Server.Web -c Debug -o /tmp/brewiot-web` and start the DLL from that directory with the configured HTTPS API. A build directory alone can return 404 for compressed CSS and JavaScript. The HTTPS smoke test publishes the site and checks the linked assets with browser compression enabled.
+
+### M5 walkthrough · 1 January 2027
+
+The published website and Mac Catalyst debug app used one HTTPS API, SQLite, mutual TLS Mosquitto and a simulated controller at 4× speed. Both directions of start, pause, resume and cancellation showed live acknowledgements and zero output on pause and cancellation. Both histories showed matching UTC stage times. The web CSV downloaded and the native share sheet opened. The Mac client displayed the acknowledged policy. A two-stage Mac draft edited in the browser rejected a stale Mac save and reloaded with the web changes. The separately authenticated Aspire dashboard showed device reports and MQTT receive traces.
+
+This ad-hoc Mac build could authenticate but could not write to SecureStorage. Verify saving, restoring and clearing credentials with a provisioned build before release. The walkthrough used session-only sign-in.
 
 The current build matrix covers Android, iOS, Mac Catalyst and Windows. Confirm release targets before packaging. Native secure storage, sign-out and foreground/background reconnection require runtime checks on each selected OS. CI builds alone do not verify that behaviour.

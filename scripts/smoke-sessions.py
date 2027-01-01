@@ -43,6 +43,13 @@ def origin():
 def serve(name, url, **settings):
     project = root / "server" / ("BrewIoT.Server." + name)
     dll = project / "bin/Debug/net11.0" / (project.name + ".dll")
+    if name == "Web":
+        # Production resolves compressed assets from the publish directory.
+        output = folder / "published"
+        if not output.exists():
+            subprocess.run(["dotnet", "publish", str(project), "-c", "Debug", "--no-build",
+                            "-o", str(output)], check=True, timeout=60)
+        project, dll = output, output / dll.name
     env = dict(environment, ASPNETCORE_URLS=url.replace("localhost", "127.0.0.1"), **settings)
     log = folder / (name + ".log")
     with log.open("w") as output, subprocess.Popen(["dotnet", str(dll)], cwd=project, env=env,
@@ -322,6 +329,12 @@ with tempfile.TemporaryDirectory(prefix="brew-session-") as directory:
             home = login(reader)
             history = page("/History")
             assert "Run history" in history and "18888" not in history
+            assets = re.findall(r'(?:href|src)="(/[^"]+\.(?:css|js)[^"]*)"', home)
+            assert any(asset.startswith("/js/live.") for asset in assets)
+            for asset in assets:
+                request = urllib.request.Request(web + asset, headers={"Accept-Encoding": "br, gzip"})
+                with browser.open(request, timeout=10) as response:
+                    assert response.status == 200 and response.read() and response.url == request.full_url
             assert "Test vessel" in home and "Signed in as reader" in home
             assert "Check before start" not in home and "Cancel job" not in home
             assert "Sign in to BrewIoT" in page("/Recipes")

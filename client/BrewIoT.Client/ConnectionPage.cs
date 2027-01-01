@@ -4,11 +4,14 @@ namespace BrewIoT.Client;
 
 public sealed class ConnectionPage : ContentPage
 {
+    enum SignInMode { Restore, Save, SessionOnly }
+
     readonly ClientSession session;
     readonly Entry address = new() { Placeholder = "https://brew.local", Keyboard = Keyboard.Url };
     readonly Entry token = new() { Placeholder = "Access token", IsPassword = true, MaxLength = 1024 };
     readonly Label message = new();
     readonly Button connect = new() { Text = "Sign in and save" };
+    readonly Button once = new() { Text = "Sign in for this session only" };
     readonly Button forget = new() { Text = "Forget saved connection" };
     bool restore;
 
@@ -25,12 +28,13 @@ public sealed class ConnectionPage : ContentPage
                 {
                     new Label { Text = "BrewIoT", FontSize = 32, FontAttributes = FontAttributes.Bold },
                     new Label { Text = "Connect to your brewing server over HTTPS." },
-                    address, token, connect, forget, message
+                    address, token, connect, once, forget, message
                 }
             }
         };
         address.TextChanged += (_, _) => token.Text = "";
-        connect.Clicked += async (_, _) => await SignInAsync(false);
+        connect.Clicked += async (_, _) => await SignInAsync(SignInMode.Save);
+        once.Clicked += async (_, _) => await SignInAsync(SignInMode.SessionOnly);
         forget.Clicked += (_, _) =>
         {
             try { session.Forget(); message.Text = "Saved connection removed."; }
@@ -43,32 +47,36 @@ public sealed class ConnectionPage : ContentPage
         base.OnAppearing();
         if (!restore) return;
         restore = false;
-        await SignInAsync(true);
+        await SignInAsync(SignInMode.Restore);
     }
 
-    async Task SignInAsync(bool saved)
+    async Task SignInAsync(SignInMode mode)
     {
-        connect.IsEnabled = forget.IsEnabled = address.IsEnabled = token.IsEnabled = false;
+        connect.IsEnabled = once.IsEnabled = forget.IsEnabled = address.IsEnabled = token.IsEnabled = false;
         message.Text = "Checking connection…";
         try
         {
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            if (saved)
+            if (mode == SignInMode.Restore)
             {
                 if (!await session.RestoreAsync(deadline.Token)) { message.Text = ""; return; }
             }
-            else await session.ConnectAsync(address.Text?.Trim() ?? "", token.Text ?? "", true, deadline.Token);
+            else await session.ConnectAsync(address.Text?.Trim() ?? "", token.Text ?? "",
+                mode == SignInMode.Save, deadline.Token);
             if (Window != null) Window.Page = new AppShell(session);
         }
         catch (Exception ex) when (ex is ArgumentException or HttpRequestException or System.Text.Json.JsonException or OperationCanceledException)
         {
             message.Text = OperatorConnection.Describe(ex);
         }
-        catch (Exception) { message.Text = "Could not open the saved connection. Check secure storage."; }
+        catch (ConnectionStorageException)
+        {
+            message.Text = "Secure storage unavailable. You can sign in for this session only.";
+        }
         finally
         {
             token.Text = "";
-            connect.IsEnabled = forget.IsEnabled = address.IsEnabled = token.IsEnabled = true;
+            connect.IsEnabled = once.IsEnabled = forget.IsEnabled = address.IsEnabled = token.IsEnabled = true;
         }
     }
 }
@@ -94,7 +102,7 @@ public sealed class StatusPage : ContentPage
     public StatusPage(ClientSession session)
     {
         this.session = session;
-        var logout = new Button { Text = "Sign out and forget" };
+        var logout = new Button { Text = session.Remembered ? "Sign out and forget" : "Sign out" };
         var refresh = new Button { Text = "Refresh controllers" };
         var panel = new VerticalStackLayout
         {
@@ -126,7 +134,11 @@ public sealed class StatusPage : ContentPage
         logout.Clicked += (_, _) =>
         {
             active?.Cancel();
-            try { session.Forget(); }
+            try
+            {
+                if (session.Remembered) session.Forget();
+                else session.Dispose();
+            }
             catch (Exception) { status.Text = "Could not clear secure storage. Retry sign out."; return; }
             if (Window != null) Window.Page = new ConnectionPage(session, false);
         };
