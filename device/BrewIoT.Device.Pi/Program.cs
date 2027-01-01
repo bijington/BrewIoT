@@ -1,23 +1,21 @@
-﻿using BrewIoT.Device.Pi.Controllers;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
+using System.Text.Json;
+using BrewIoT.Device.Runtime;
 
-namespace BrewIoT.Device.Pi;
-
-public class Program
+// Static deployment check only. No hardware access until commissioning.
+if (args is not ["--check", var path])
 {
-    private static async Task Main(string[] args)
-    {
-        var appBuilder = Host.CreateApplicationBuilder(args);
+    Console.Error.WriteLine("Hardware disabled. Usage: BrewIoT.Device.Pi --check appsettings.json");
+    return 2;
+}
 
-        // appBuilder.Services.AddHttpClient<ReadingsApiClient>();
-        // appBuilder.Services.AddSingleton<ReadingsApiClient>();
-        appBuilder.Services.AddSingleton<TemperatureController>();
-        
-        var host = appBuilder.Build();
-        
-        var application = host.Services.GetRequiredService<PiApplication>();
-
-        await application.Run(CancellationToken.None);
-    }
+try
+{
+    ControllerSettings.Load(path);
+    Console.WriteLine("Configuration syntax valid. Hardware remains disabled. Equipment limits require review.");
+    return 0;
+}
+catch (Exception ex) when (ex is JsonException or ArgumentException or IOException or UnauthorizedAccessException)
+{
+    Console.Error.WriteLine(ex.Message);
+    return 1;
 }

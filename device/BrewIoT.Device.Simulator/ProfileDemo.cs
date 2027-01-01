@@ -6,13 +6,17 @@ namespace BrewIoT.Device.Simulator;
 
 internal static class ProfileDemo
 {
-    public static async Task<int> RunAsync()
+    public static async Task<int> RunAsync(ControllerSettings? settings = null)
     {
         var clock = new SimulationClock(DateTimeOffset.UnixEpoch);
         var plant = new ThermalPlant(clock);
-        var controller = new LocalController(clock, plant, plant, new HysteresisRegulator(0.2),
+        var controller = new LocalController(clock, plant, plant, new DirectionalRegulator(
+            settings?.Heating ?? new OutputSettings { Mode = OutputMode.Pwm, Kp = 1, Ki = 0.001 },
+            settings?.Cooling ?? new OutputSettings { Mode = OutputMode.OnOff, DifferentialC = 0.2 }),
             new SimulatedWatchdog(clock), new ControlLimits(-5, 40, TimeSpan.FromSeconds(30),
-                TimeSpan.FromSeconds(25), TimeSpan.Zero, TimeSpan.Zero, 1, 1));
+                TimeSpan.FromSeconds(25),
+                TimeSpan.FromSeconds(settings?.MinimumOnSeconds ?? 0),
+                TimeSpan.FromSeconds(settings?.MinimumOffSeconds ?? 0), 1, 1));
         var command = new StartJobCommand(1, "startJob", Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
             Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 1, clock.UtcNow, clock.UtcNow.AddMinutes(1),
             [
@@ -29,7 +33,7 @@ internal static class ProfileDemo
             if (last != (status.StageNumber, status.Phase))
             {
                 Console.WriteLine($"{clock.MonotonicElapsed}  {status.StageNumber}. {status.Stage!.Name}  " +
-                    $"{status.Phase}  liquid {plant.LiquidC:F2} °C  target {status.Stage.TargetC} °C");
+                    $"{status.Phase}  liquid {plant.LiquidC:F2} °C  target {status.Stage.TargetC} °C  fan {(plant.Demand.FanRequested ? "on" : "off")}");
                 last = (status.StageNumber, status.Phase);
             }
             if (status.Phase == JobPhase.Completed && plant.Demand.SignedFraction == 0)

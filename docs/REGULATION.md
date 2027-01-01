@@ -19,3 +19,29 @@ The watchdog deadline is capped by the sample's remaining lifetime. The simulate
 Run `dotnet test tests/BrewIoT.Contracts.Tests --filter FullyQualifiedName~LocalControllerTests` for deterministic control checks. The tests cover boot, timing, reversal, output bounds, missed ticks, sensor faults, failed output writes, stop failure and explicit reset. All temperatures, intervals and fractions in tests are fixtures.
 
 Physical loads remain out of scope. Commissioning requires verified polarity, safe boot, watchdog and independent protection, local stop, equipment limits, controlled bench and thermal validation and operator sign-off.
+
+## Deployment settings
+
+Start with the [disabled example](../device/BrewIoT.Device.Pi/appsettings.example.json). Keep the deployment copy outside source control. The Pi command validates a file and exits without accessing hardware. The simulator accepts the same file and uses only the output and timing settings. No API, database or website settings are required.
+
+```sh
+dotnet run --project device/BrewIoT.Device.Pi -- --check device/BrewIoT.Device.Pi/appsettings.example.json
+dotnet run --project device/BrewIoT.Device.Simulator -- profile
+```
+
+For a custom simulation append the file path after **profile**. The disabled example cannot complete a heating and cooling profile. To reproduce the built-in simulation, replace the two output objects with these simulation-only values.
+
+```json
+{
+  "Heating": { "Mode": "Pwm", "Kp": 1, "Ki": 0.001 },
+  "Cooling": { "Mode": "OnOff", "DifferentialC": 0.2 }
+}
+```
+
+- Sensor describes one MAX31865 with Pt100 or Pt1000, 2/3/4 wires, positive reference resistance in ohms, nonnegative SPI bus and chip select, and a finite calibration offset in °C. No physical reading or calibration is performed.
+- Disabled requests zero. OnOff uses hysteresis and requires a positive DifferentialC. Mark compressor cooling with Compressor set to true. This requires OnOff and positive MinimumOnSeconds and MinimumOffSeconds. The same minimum times apply to both directions. The check cannot detect undeclared equipment or verify manufacturer limits.
+- Pwm represents fractional PID demand. TimeProportional converts that demand into on/off requests with a positive WindowSeconds, sampling duty once per window. Timing is quantised to control ticks (10 seconds in the demo) and subject to controller interlocks. No electrical waveform is generated.
+- PID uses Kp > 0 and optional nonnegative Ki and Kd, with °C and seconds as inputs and a unit fraction as output. Integral headroom is bounded. Derivative uses the measured temperature. Reaching or crossing target resets the departing direction. A stop resets both.
+- Chamber fan demand follows any nonzero final heating or cooling request, including fractional power. It drops during off intervals and shutdown. This is a request only. A required heatsink fan needs its own equipment review.
+
+The [commissioning gates](PI-COMMISSIONING.md) remain open. No relay, compressor, PWM pin or fan is driven by these commands.

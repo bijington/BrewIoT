@@ -47,6 +47,27 @@ public sealed class LocalControllerTests
     }
 
     [Fact]
+    public void CirculationFanFollowsHeatAndCoolThroughInterlocksAndFaults()
+    {
+        var r = new Rig(Limits(off: 1));
+        Assert.True(r.Control.Start(20));
+        Assert.False(r.Control.Demand.FanRequested);
+        r.Clock.Advance(Seconds(1));
+        r.Control.Tick(20);
+        Assert.True(r.Control.Demand.FanRequested);
+        r.Celsius = 21;
+        r.Clock.Advance(Seconds(2));
+        r.Control.Tick(20);
+        Assert.False(r.Control.Demand.FanRequested);
+        r.Clock.Advance(Seconds(1));
+        r.Control.Tick(20);
+        Assert.True(r.Control.Demand.FanRequested);
+        r.Celsius = double.NaN;
+        Assert.False(r.Control.Tick(20));
+        Assert.False(r.Control.Demand.FanRequested);
+    }
+
+    [Fact]
     public void BootDwellDeadbandAndReversalAreMutuallyExclusive()
     {
         var r = new Rig(Limits(off: 2));

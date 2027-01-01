@@ -9,7 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="Iot.Device.Bindings" Version="4.3.0" />
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
+    <ProjectReference Include="../BrewIoT.Device.Runtime/BrewIoT.Device.Runtime.csproj" />
     <PackageReference Include="System.Device.Gpio" Version="4.3.0" />
   </ItemGroup>
 

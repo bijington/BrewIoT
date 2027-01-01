@@ -2,11 +2,13 @@
 
 **BIOT-026 is partial.** No hardware is confirmed. This plan authorises no wiring, powered checks or use of physical loads. Every pending value blocks approval of the corresponding gate. Record model and manual revision or other evidence alongside each answer. Keep device identifiers and secrets out of source control.
 
+The Pi command now validates [deployment settings](REGULATION.md#deployment-settings) only. Confirm the chamber fan rating, driver and safe state separately. Identify any required heatsink fan, independent supply, failure detection and run-on time before choosing an adapter.
+
 ## What the software establishes
 
 At M5 commit `daa7c86b67ff7363b1a5fc8c30b5750489c91367` the [Pi controller](../device/BrewIoT.Device.Pi/Controllers/TemperatureController.cs) opens SPI bus 0, chip select 0 and selects three-wire mode. The PT100 constructor with a 430 Ω reference is commented out. There is no working measurement or output implementation. These clues establish neither the installed sensor nor its calibration.
 
-[Startup](../device/BrewIoT.Device.Pi/Program.cs) resolves an unregistered PiApplication. Its [loop](../device/BrewIoT.Device.Pi/PiApplication.cs) delays five seconds after work. This gives no timing guarantee. BIOT-027 must integrate the [local regulator](REGULATION.md) and verify scheduling independently of telemetry.
+At that commit startup resolved an unregistered PiApplication. Its [loop](../device/BrewIoT.Device.Pi/PiApplication.cs) delays five seconds after work. This gives no timing guarantee. BIOT-027 must integrate the [local regulator](REGULATION.md) and verify scheduling independently of telemetry.
 
 Software baseline only, with no Pi execution or physical tests:
 

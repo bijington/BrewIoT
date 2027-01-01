@@ -1,15 +1,25 @@
+using BrewIoT.Device.Runtime;
 using System.Text;
 using BrewIoT.Device.Contracts.V1;
 using BrewIoT.Device.Core;
 using BrewIoT.Device.Simulator;
 
+if (args is ["profile", var path])
+{
+    try { return await ProfileDemo.RunAsync(ControllerSettings.Load(path)); }
+    catch (Exception ex) when (ex is System.Text.Json.JsonException or ArgumentException or IOException or UnauthorizedAccessException)
+    {
+        Console.Error.WriteLine(ex.Message);
+        return 2;
+    }
+}
 if (args is ["profile"]) return await ProfileDemo.RunAsync();
 
 if (args.Length > 3 || !int.TryParse(args.ElementAtOrDefault(0) ?? "12", out var steps) || steps is < 1 or > 86400 ||
     !int.TryParse(args.ElementAtOrDefault(1) ?? "10", out var seconds) || seconds is < 1 or > 3600 ||
     (args.Length == 3 && args[2] is not ("probe" or "offline")))
 {
-    Console.Error.WriteLine("Usage: simulator profile | [steps 1..86400] [seconds-per-step 1..3600] [probe|offline]");
+    Console.Error.WriteLine("Usage: simulator profile [appsettings.json] | [steps 1..86400] [seconds-per-step 1..3600] [probe|offline]");
     return 2;
 }
 

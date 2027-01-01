@@ -45,5 +45,8 @@ namespace BrewIoT.Device.Core
 
         // Negative requests cooling, positive requests heating. Default is zero.
         public decimal SignedFraction { get; }
+
+        // Chamber circulation follows the final demand, including interlock stops.
+        public bool FanRequested => SignedFraction != 0;
     }
 }
