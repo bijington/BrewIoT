@@ -39,11 +39,13 @@ public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvide
             throw new ControllerUnavailableException();
     }
 
+    static Task<int> LockAvailableBatch(BrewContext db, Guid id, CancellationToken ct) =>
+        db.Set<BrewBatch>().Where(b => b.Id == id && b.Status != BatchStatus.Archived)
+            .ExecuteUpdateAsync(set => set.SetProperty(b => b.Status, b => b.Status), ct);
+
     static async Task<BrewBatch> LockBatch(BrewContext db, Guid id, CancellationToken ct)
     {
-        var found = await db.Set<BrewBatch>().Where(b => b.Id == id && b.Status != BatchStatus.Archived)
-            .ExecuteUpdateAsync(set => set.SetProperty(b => b.Status, b => b.Status), ct);
-        if (found != 1 || await db.Set<ActiveDeviceJob>().AnyAsync(l => l.BatchId == id, ct))
+        if (await LockAvailableBatch(db, id, ct) != 1 || await db.Set<ActiveDeviceJob>().AnyAsync(l => l.BatchId == id, ct))
             throw new BatchUnavailableException();
         return await db.Set<BrewBatch>().SingleAsync(b => b.Id == id, ct);
     }
@@ -85,13 +87,17 @@ public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvide
     public async Task CreateBatchAsync(BrewBatch batch, CancellationToken ct = default)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Hold the same root row as ArchiveAsync without changing the recipe timestamp.
+        var roots = db.Set<BeerRecipe>().Where(r => r.ArchivedUtc == null && db.Set<RecipeVersion>()
+            .Any(v => v.Id == batch.RecipeVersionId && v.RecipeId == r.Id && v.Status == RevisionStatus.Published));
         if (batch.Status != BatchStatus.Planned || batch.ActualVolumeMl <= 0 ||
             batch.ActualOriginalGravity <= 0 || batch.ActualFinalGravity <= 0 ||
-            !await db.Set<RecipeVersion>().AnyAsync(v => v.Id == batch.RecipeVersionId && v.Status == RevisionStatus.Published
-                && db.Set<BeerRecipe>().Any(r => r.Id == v.RecipeId && r.ArchivedUtc == null), ct))
+            await roots.ExecuteUpdateAsync(set => set.SetProperty(r => r.UpdatedUtc, r => r.UpdatedUtc), ct) != 1)
             throw new ArgumentException("Expected a planned batch of a published revision.");
         db.Add(batch);
         await db.SaveRunAsync(ct);
+        await tx.CommitAsync(ct);
     }
 
     public async Task<Controller> RenameDeviceAsync(Guid id, long version, string name, CancellationToken ct)
@@ -239,7 +245,7 @@ public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvide
         if (!valid) throw new ArgumentException("Invalid measurement value or unit.");
         await using var db = await factory.CreateDbContextAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
-        if (!await db.Set<BrewBatch>().AnyAsync(b => b.Id == measurement.BatchId && b.Status != BatchStatus.Archived, ct))
+        if (await LockAvailableBatch(db, measurement.BatchId, ct) != 1)
             throw new InvalidOperationException("Batch unavailable.");
         db.Add(measurement);
         await db.SaveRunAsync(ct);

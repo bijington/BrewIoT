@@ -16,6 +16,44 @@ public partial class RecipeTests
     [PostgresFact]
     public Task PostgresRuns() => WithPostgres(ExerciseRuns);
 
+    [PostgresFact]
+    public Task WritesWaitForConcurrentArchives() => WithPostgres(async factory =>
+    {
+        await using var db = factory.CreateDbContext();
+        await db.Database.MigrateAsync();
+        var recipes = new BrewIoT.Server.Data.Recipes.RecipeStore(factory, new Clock());
+        var revision = Complete();
+        await recipes.AddDraftAsync(revision, recipe);
+        await recipes.PublishAsync(revision.Id, revision.ConcurrencyToken);
+        var store = new RunStore(factory, new Clock());
+        var batch = new BrewBatch(Guid.NewGuid(), revision.Id, "First brew", Now);
+        await store.CreateBatchAsync(batch);
+
+        await using var archive = await db.Database.BeginTransactionAsync();
+        await db.Set<BeerRecipe>().Where(r => r.Id == recipe.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(r => r.ArchivedUtc, Now));
+        await db.Set<BrewBatch>().Where(b => b.Id == batch.Id)
+            .ExecuteUpdateAsync(set => set.SetProperty(b => b.Status, BatchStatus.Archived));
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var create = store.CreateBatchAsync(batch with { Id = Guid.NewGuid() }, timeout.Token);
+        var measure = store.AddMeasurementAsync(new(Guid.NewGuid(), batch.Id, Now, MeasurementType.Ph, 5, "pH"), timeout.Token);
+        // Commit only once both writers are blocked on this transaction.
+        const string waiting = """
+            SELECT count(DISTINCT pid) AS "Value" FROM pg_locks
+            WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))
+            """;
+        while (!create.IsCompleted && !measure.IsCompleted &&
+            await db.Database.SqlQueryRaw<long>(waiting).SingleAsync(timeout.Token) < 2)
+            await Task.Delay(10, timeout.Token);
+
+        await archive.CommitAsync();
+        await Assert.ThrowsAsync<ArgumentException>(() => create);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => measure);
+        Assert.Equal(1, await db.Set<BrewBatch>().CountAsync());
+        Assert.False(await db.Set<BatchMeasurement>().AnyAsync());
+    });
+
     static async Task RejectForeignKey(Func<Task> update)
     {
         var error = await Assert.ThrowsAnyAsync<System.Data.Common.DbException>(update);
@@ -131,6 +169,10 @@ public partial class RecipeTests
         await store.RecordTerminalAsync(report with { Id = Guid.NewGuid(), JobId = again.Id, EventSequence = 3,
             EventType = "cancelled" }, ReportedState.Cancelled, "Operator");
         await store.ArchiveBatchAsync(winner.BatchId);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            store.AddMeasurementAsync(gravity with { Id = Guid.NewGuid() }));
+        await recipes.ArchiveAsync(draft.Id, draft.ConcurrencyToken, default);
+        await Assert.ThrowsAsync<ArgumentException>(() => store.CreateBatchAsync(batch with { Id = Guid.NewGuid() }));
         await store.ArchiveDeviceAsync(device.Id);
         await Assert.ThrowsAsync<ControllerUnavailableException>(() => Start(second.Id, 2));
         Assert.Equal(BatchStatus.Archived, (await db.Set<BrewBatch>().SingleAsync(b => b.Id == winner.BatchId)).Status);
