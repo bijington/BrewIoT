@@ -120,6 +120,7 @@ public partial class RecipeTests
         await Receive(e with { EventId = Guid.NewGuid() });
         Assert.Single(await db.Set<JobEvent>().ToListAsync());
         var sample = new Telemetry(1, device, boot, 2, clock.Time, job.Id, null, 18m, null, 20m, 4000, 0, 0);
+        await Receive(sample with { SampledUtc = clock.Time.AddSeconds(6), Sequence = 3 });
         await Receive(sample);
         await Receive(sample with { Sequence = 1 });
         Assert.Equal(0.4m, (await db.Set<ControllerReading>().SingleAsync()).HeatingOutput);

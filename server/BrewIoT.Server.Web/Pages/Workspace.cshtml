@@ -8,17 +8,6 @@
     var draft = version.Status == "draft";
     var stages = beer.Profile?.Steps ?? [];
     var total = stages.Sum(s => s.DurationSeconds);
-    var low = Math.Min(0, Math.Floor(stages.Min(s => s.TargetC) / 5) * 5);
-    var interval = Math.Max(1, Math.Ceiling((stages.Max(s => s.TargetC) - low + 1) / 4));
-    string Y(decimal t) => Num(156 - (t - low) * 34 / interval);
-    string X(long elapsed) => Num(48 + 656m * elapsed / total);
-    var path = $"M48 {Y(stages[0].TargetC)}";
-    long time = 0;
-    foreach (var step in stages)
-    {
-        time += step.DurationSeconds;
-        path += $" V{Y(step.TargetC)} H{X(time)}";
-    }
     string Drink(string name) => name.Contains("Stout") ? "stout" : name.Contains("Lager") ? "lager" :
         name.Contains("IPA") ? "ipa" : name.Contains("Wheat") ? "wheat" : "amber";
 }
@@ -92,41 +81,60 @@
                 </div>
             </div>
             <section>
-                <div class="row"><h3>Fermentation profile</h3>
-                    @if (draft) { <button class="text" data-open="edit"><svg viewBox="0 0 24 24"><path d="M4 16L16 4Q20 2 21 8L9 20L3 21ZM14 6L19 11"/></svg>Edit profile</button> }
-                </div>
-                <p class="muted">@stages.Count @(stages.Count == 1 ? "stage" : "stages") · @Duration(total) planned hold time</p>
-                <svg class="chart" viewBox="0 0 730 198" role="img" aria-label="Planned temperature targets by elapsed hold time">
-                    <defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0" stop-color="#48ae82" stop-opacity=".28"/><stop offset="1" stop-color="#48ae82" stop-opacity=".025"/>
-                    </linearGradient></defs>
-                    @for (var i = 0; i <= 4; i++)
+                @if (stages.Count == 0)
+                {
+                    <h3>Fermentation profile</h3>
+                    <p>No stages planned.</p>
+                }
+                else
+                {
+                    var low = Math.Min(0, Math.Floor(stages.Min(s => s.TargetC) / 5) * 5);
+                    var interval = Math.Max(1, Math.Ceiling((stages.Max(s => s.TargetC) - low + 1) / 4));
+                    string Y(decimal t) => Num(156 - (t - low) * 34 / interval);
+                    string X(long elapsed) => Num(48 + 656m * elapsed / total);
+                    var path = $"M48 {Y(stages[0].TargetC)}";
+                    long time = 0;
+                    foreach (var step in stages)
                     {
-                        var y = 156 - 34*i;
-                        <g><path d="M48 @y H704" stroke="#dce4dd" stroke-dasharray="4 4"/>
-                            <text x="38" y="@(y+4)" text-anchor="end">@Num(low + i*interval)°C</text></g>
+                        time += step.DurationSeconds;
+                        path += $" V{Y(step.TargetC)} H{X(time)}";
                     }
-                    <path d="@path V156 H48 Z" fill="url(#fill)"/>
-                    <path d="@path" fill="none" stroke="#18785e" stroke-width="3.2" stroke-linejoin="round"/>
-                    @{ time = 0; }
+                    <div class="row"><h3>Fermentation profile</h3>
+                        @if (draft) { <button class="text" data-open="edit"><svg viewBox="0 0 24 24"><path d="M4 16L16 4Q20 2 21 8L9 20L3 21ZM14 6L19 11"/></svg>Edit profile</button> }
+                    </div>
+                    <p class="muted">@stages.Count @(stages.Count == 1 ? "stage" : "stages") · @Duration(total) planned hold time</p>
+                    <svg class="chart" viewBox="0 0 730 198" role="img" aria-label="Planned temperature targets by elapsed hold time">
+                        <defs><linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0" stop-color="#48ae82" stop-opacity=".28"/><stop offset="1" stop-color="#48ae82" stop-opacity=".025"/>
+                        </linearGradient></defs>
+                        @for (var i = 0; i <= 4; i++)
+                        {
+                            var y = 156 - 34*i;
+                            <g><path d="M48 @y H704" stroke="#dce4dd" stroke-dasharray="4 4"/>
+                                <text x="38" y="@(y+4)" text-anchor="end">@Num(low + i*interval)°C</text></g>
+                        }
+                        <path d="@path V156 H48 Z" fill="url(#fill)"/>
+                        <path d="@path" fill="none" stroke="#18785e" stroke-width="3.2" stroke-linejoin="round"/>
+                        @{ time = 0; }
+                        @foreach (var step in stages)
+                        {
+                            var x = X(time);
+                            time += step.DurationSeconds;
+                            <g><path d="M@x @Y(step.TargetC) V156" stroke="#619783" stroke-dasharray="3 4"/>
+                                <circle cx="@x" cy="@Y(step.TargetC)" r="5" fill="#fcfffd" stroke="#18785e" stroke-width="3"/>
+                                <text x="@x" y="181" text-anchor="middle">@(time == step.DurationSeconds ? "Start" : Duration(time-step.DurationSeconds))</text></g>
+                        }
+                        <circle cx="704" cy="@Y(stages[^1].TargetC)" r="4" fill="#18785e"/>
+                        <text x="704" y="181" text-anchor="middle">@Duration(total)</text>
+                    </svg>
+                    <div class="stages">
                     @foreach (var step in stages)
                     {
-                        var x = X(time);
-                        time += step.DurationSeconds;
-                        <g><path d="M@x @Y(step.TargetC) V156" stroke="#619783" stroke-dasharray="3 4"/>
-                            <circle cx="@x" cy="@Y(step.TargetC)" r="5" fill="#fcfffd" stroke="#18785e" stroke-width="3"/>
-                            <text x="@x" y="181" text-anchor="middle">@(time == step.DurationSeconds ? "Start" : Duration(time-step.DurationSeconds))</text></g>
+                        <div class="stage"><div><span>@step.Order.ToString("00")</span>@step.Name</div>
+                            <strong>@Num(step.TargetC)°C</strong> <small>for @Duration(step.DurationSeconds)</small></div>
                     }
-                    <circle cx="704" cy="@Y(stages[^1].TargetC)" r="4" fill="#18785e"/>
-                    <text x="704" y="181" text-anchor="middle">@Duration(total)</text>
-                </svg>
-                <div class="stages">
-                @foreach (var step in stages)
-                {
-                    <div class="stage"><div><span>@step.Order.ToString("00")</span>@step.Name</div>
-                        <strong>@Num(step.TargetC)°C</strong> <small>for @Duration(step.DurationSeconds)</small></div>
+                    </div>
                 }
-                </div>
             </section>
         </article>
     </div>
@@ -134,6 +142,7 @@
 </main>
 @foreach (var mode in new[] { "create", "edit", "confirm" })
 {
+    if (mode == "edit" && stages.Count == 0) continue;
     <dialog id="@mode" aria-labelledby="@(mode)-title">
         <form method="post" asp-page="/Workspace">
             <input type="hidden" name="id" value="@version.Id"/>
@@ -151,7 +160,7 @@
                 {
                     <fieldset><legend>@step.Name</legend>
                         <label>Target (°C)<input type="number" name="temperatures" step="0.001" value="@Num(step.TargetC)" required/></label>
-                        <label>Hold (hours)<input type="number" name="hours" min="1" step="1" value="@(step.DurationSeconds / 3600)" required/></label>
+                        <label>Hold (seconds)<input type="number" name="seconds" min="1" step="1" value="@step.DurationSeconds" required/></label>
                     </fieldset>
                 }
             }

@@ -58,6 +58,7 @@ def seed(api, token):
         with urllib.request.urlopen(request, timeout=10) as response:
             return json.load(response)
 
+    empty = post("recipes", dict(name="Unscheduled")) if args.test else None
     for name, style, abv, ibu, og, fg, targets, days, published in [
         ("Meadow Wheat", "Belgian witbier", 4.8, 16, 1.047, 1.010, [19, 21, 5], [6, 3, 2], True),
         ("Nightfall Stout", "Oatmeal stout", 6.2, 32, 1.063, 1.016, [18, 20, 4], [9, 5, 2], False),
@@ -76,7 +77,13 @@ def seed(api, token):
             post("versions/" + recipe["id"] + "/publish", {"concurrencyToken": recipe["concurrencyToken"]})
 
 
-def verify(url):
+    return empty
+
+
+def verify(url, empty):
+    with urllib.request.urlopen(url + "?id=" + empty["id"], timeout=10) as response:
+        html = response.read().decode()
+        assert "No stages planned" in html and 'class="chart"' not in html and 'id="edit"' not in html
     browser = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(CookieJar()))
 
     def load(data=None):
@@ -103,8 +110,9 @@ def verify(url):
         raise AssertionError("Missing antiforgery token accepted")
     except urllib.error.HTTPError as error:
         assert error.code == 400
-    edit = dict(fields(page), action="save", temperatures=[17.25, 20, 3], hours=[144, 72, 48])
+    edit = dict(fields(page), action="save", temperatures=[17.25, 20, 3], seconds=[5400, 30, 11 * 86400 - 5430])
     saved = load(edit)
+    assert 'name="seconds" min="1" step="1" value="5400"' in saved and 'value="30"' in saved
     assert "Draft profile saved" in saved and "17.25°C" in saved and "11 d planned" in saved
     assert "Recipe changed" in load(edit)
     published = load(dict(fields(saved), action="publish"))
@@ -121,12 +129,12 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     endpoint = stack.enter_context(serve("BrewIoT.Server.ApiService", folder, DOTNET_ENVIRONMENT="Production",
                                         Database__Provider="Sqlite", ConnectionStrings__BrewDb=f"Data Source={folder}/preview.db",
                                         Authentication__OperatorToken=token))
-    seed(endpoint, token)
+    empty = seed(endpoint, token)
     site = stack.enter_context(serve("BrewIoT.Server.Web", folder, DOTNET_ENVIRONMENT="Development",
                                     Preview__Enabled="true", Preview__Token=token, Preview__Api=endpoint))
     location = site + "/Workspace"
     if args.test:
-        verify(location)
+        verify(location, empty)
     else:
         print(f"Disposable preview at {location} — press Ctrl+C to stop", flush=True)
         try:
