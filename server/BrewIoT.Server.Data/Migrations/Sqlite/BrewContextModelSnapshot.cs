@@ -15,7 +15,7 @@ partial class BrewContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261231224211_Initial";
+    public override string LastMigrationId => "20270101013327_Initial";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -311,6 +311,50 @@ partial class BrewContextModelSnapshot : ModelSnapshot
                     {
                         t.HasCheckConstraint("CK_Reading", "\"Sequence\" >= 0 AND (\"StageId\" IS NULL OR \"JobId\" IS NOT NULL) AND \"HeatingOutput\" BETWEEN 0 AND 10000 AND \"CoolingOutput\" BETWEEN 0 AND 10000");
                     });
+            });
+
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.DeviceContact", b =>
+            {
+                b.Property<Guid>("DeviceId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("BootId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("ConnectionId")
+                    .HasColumnType("TEXT");
+
+                b.Property<bool>("Disconnected")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("HeartbeatSequence")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("PulseUtc")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("ReadingSequence")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("StateEventId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("StateJson")
+                    .HasMaxLength(32768)
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("StateSequence")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long?>("StateUtc")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("DeviceId");
+
+                b.ToTable("DeviceContact");
             });
 
         modelBuilder.Entity("BrewIoT.Server.Data.Runs.DevicePolicy", b =>
@@ -1141,6 +1185,15 @@ partial class BrewContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("JobId", "StageId")
                     .HasPrincipalKey("JobId", "Id")
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.DeviceContact", b =>
+            {
+                b.HasOne("BrewIoT.Server.Data.Runs.Controller", null)
+                    .WithOne()
+                    .HasForeignKey("BrewIoT.Server.Data.Runs.DeviceContact", "DeviceId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("BrewIoT.Server.Data.Runs.DevicePolicy", b =>

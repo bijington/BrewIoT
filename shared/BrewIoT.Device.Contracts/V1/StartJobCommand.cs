@@ -7,7 +7,7 @@ public sealed record StartJobCommand(
     int SchemaVersion, string Type, Guid CommandId, Guid DeviceId, Guid JobId,
     Guid BatchId, Guid RecipeVersionId, Guid ProfileId, int DevicePolicyRevision,
     DateTimeOffset IssuedAtUtc, DateTimeOffset ExpiresAtUtc,
-    IReadOnlyList<FermentationStep> Steps);
+    IReadOnlyList<FermentationStep> Steps) : IDeviceCommand;
 
 public sealed record FermentationStep(
     int Order, string Name, string Phase, decimal TargetC, decimal ToleranceC,

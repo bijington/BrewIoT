@@ -31,6 +31,12 @@ jobs:
           BREWIOT_TEST_POSTGRES: Host=localhost;Username=brewtest;Password=ci-only;Database=brewtest
       - run: python3 scripts/check-boundaries.py server/BrewIoT.Server.Recipes server/BrewIoT.Server.Web shared/BrewIoT.Shared.Models shared/BrewIoT.Device.Contracts device/BrewIoT.Device.Core
       - run: python3 scripts/smoke-api.py
+      - run: python3 scripts/preview.py --test
+      - name: Verify Aspire and authenticated Mosquitto recovery
+        timeout-minutes: 8
+        run: |
+          dotnet tool install Aspire.Cli --version 17.0.2 --tool-path "$RUNNER_TEMP/aspire-cli"
+          ASPIRE_CLI="$RUNNER_TEMP/aspire-cli/aspire" python3 scripts/smoke-aspire.py
       - run: python3 scripts/smoke-web.py
       - name: Smoke test PostgreSQL and restore a backup into a separate database
         env:

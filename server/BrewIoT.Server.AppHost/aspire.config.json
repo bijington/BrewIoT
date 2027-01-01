@@ -1,0 +1,5 @@
+{
+  "appHost": {
+    "path": "BrewIoT.Server.AppHost.csproj"
+  }
+}

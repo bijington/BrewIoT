@@ -5,36 +5,31 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
-using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
-namespace BrewIoT.Server.Data.Migrations.Postgres;
+namespace BrewIoT.Server.Data.Migrations.Sqlite;
 
-[DbContext(typeof(PostgresBrewContext))]
-[Migration("20261231224214_Initial")]
-partial class _20261231224214_Initial
+[DbContext(typeof(BrewContext))]
+[Migration("20270101013327_Initial")]
+partial class _20270101013327_Initial
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
-        modelBuilder
-            .HasAnnotation("ProductVersion", "11.0.1")
-            .HasAnnotation("Relational:MaxIdentifierLength", 63);
-
-        NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+        modelBuilder.HasAnnotation("ProductVersion", "11.0.1");
 
         modelBuilder.Entity("BrewIoT.Server.Data.Runs.ActiveDeviceJob", b =>
             {
                 b.Property<Guid>("DeviceId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("BatchId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("JobId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("DeviceId");
 
@@ -52,30 +47,30 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Data.Runs.BatchMeasurement", b =>
             {
                 b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("BatchId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Notes")
                     .HasMaxLength(8000)
-                    .HasColumnType("character varying(8000)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("RecordedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Type")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Unit")
                     .IsRequired()
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("Value")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -87,50 +82,50 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Data.Runs.BrewBatch", b =>
             {
                 b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<int?>("ActualFinalGravity")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int?>("ActualOriginalGravity")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("ActualVolumeMl")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("BatchName")
                     .IsRequired()
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("BatchNumber")
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("BrewedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("CreatedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Notes")
                     .HasMaxLength(8000)
-                    .HasColumnType("character varying(8000)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("PackagedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("RecipeVersionId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -142,40 +137,40 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Data.Runs.Controller", b =>
             {
                 b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("ArchivedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("CapabilitiesJson")
                     .IsRequired()
                     .HasMaxLength(32768)
-                    .HasColumnType("character varying(32768)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("FirmwareVersion")
                     .IsRequired()
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("LastSeenUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Platform")
                     .IsRequired()
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("ProtocolVersion")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Version")
                     .IsConcurrencyToken()
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -187,56 +182,56 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Data.Runs.ControllerJob", b =>
             {
                 b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("AcceptedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("BatchId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("ConcurrencyToken")
                     .IsConcurrencyToken()
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("CreatedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("DeviceId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("DevicePolicyRevision")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("ExecutionSnapshotJson")
                     .IsRequired()
                     .HasMaxLength(32768)
-                    .HasColumnType("character varying(32768)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("FinishedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("ProfileId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("RecipeVersionId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("ReportedState")
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("RequestedState")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("StartedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("TerminalReason")
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -256,46 +251,46 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Data.Runs.ControllerReading", b =>
             {
                 b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<int?>("AmbientC")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("BootId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("CoolingOutput")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("DeviceId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("FaultFlags")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("HeatingOutput")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid?>("JobId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<int?>("LiquidC")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("ReceivedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("SampledUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Sequence")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid?>("StageId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<int?>("TargetC")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -316,37 +311,81 @@ partial class _20261231224214_Initial
                     });
             });
 
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.DeviceContact", b =>
+            {
+                b.Property<Guid>("DeviceId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("BootId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid>("ConnectionId")
+                    .HasColumnType("TEXT");
+
+                b.Property<bool>("Disconnected")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("HeartbeatSequence")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("PulseUtc")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long>("ReadingSequence")
+                    .HasColumnType("INTEGER");
+
+                b.Property<Guid>("SessionId")
+                    .HasColumnType("TEXT");
+
+                b.Property<Guid?>("StateEventId")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("StateJson")
+                    .HasMaxLength(32768)
+                    .HasColumnType("TEXT");
+
+                b.Property<long>("StateSequence")
+                    .HasColumnType("INTEGER");
+
+                b.Property<long?>("StateUtc")
+                    .HasColumnType("INTEGER");
+
+                b.HasKey("DeviceId");
+
+                b.ToTable("DeviceContact");
+            });
+
         modelBuilder.Entity("BrewIoT.Server.Data.Runs.DevicePolicy", b =>
             {
                 b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("AcknowledgedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("ConcurrencyToken")
                     .IsConcurrencyToken()
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("ContinueMaxOfflineSeconds")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("CreatedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("DeviceId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("LossMode")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("LossTimeoutSeconds")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("RevisionNumber")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -359,35 +398,35 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Data.Runs.JobEvent", b =>
             {
                 b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("BootId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("DeviceId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("EventSequence")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("EventType")
                     .IsRequired()
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("JobId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("OccurredUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("PayloadJson")
                     .IsRequired()
                     .HasMaxLength(32768)
-                    .HasColumnType("character varying(32768)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("ReceivedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -407,47 +446,47 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Data.Runs.OutboxCommand", b =>
             {
                 b.Property<Guid>("CommandId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("AcknowledgedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("Attempts")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("CreatedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("DeviceId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("ExpiresUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid?>("JobId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("LastAttemptUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("PayloadJson")
                     .IsRequired()
                     .HasMaxLength(32768)
-                    .HasColumnType("character varying(32768)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("RejectionReason")
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Type")
                     .IsRequired()
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("CommandId");
 
@@ -466,38 +505,38 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Data.Runs.RunStage", b =>
             {
                 b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("AccumulatedHoldSeconds")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("CompletedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("JobId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("Order")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("RecipeVersionId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("SnapshotJson")
                     .IsRequired()
                     .HasMaxLength(32768)
-                    .HasColumnType("character varying(32768)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("SourceStepId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("StartedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -517,25 +556,25 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Recipes.BeerRecipe", b =>
             {
                 b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("ArchivedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("CreatedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Description")
                     .HasMaxLength(8000)
-                    .HasColumnType("character varying(8000)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("UpdatedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -545,21 +584,21 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Recipes.FermentableDetail", b =>
             {
                 b.Property<Guid>("IngredientId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("ColourEbc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("ExtractPotentialPercent")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("MassGrams")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Type")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("IngredientId");
 
@@ -569,19 +608,19 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Recipes.FermentationProfile", b =>
             {
                 b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Notes")
                     .HasMaxLength(8000)
-                    .HasColumnType("character varying(8000)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("RecipeVersionId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -594,51 +633,51 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Recipes.FermentationStep", b =>
             {
                 b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("ControlMode")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("DurationSeconds")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("Order")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Phase")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("ProfileId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("ReachTimeoutSeconds")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("RecipeVersionId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("StabilisationSeconds")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int>("TargetC")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("TimingMode")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("ToleranceC")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -656,20 +695,20 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Recipes.HopDetail", b =>
             {
                 b.Property<Guid>("IngredientId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("AlphaAcidPercent")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("DryHopContactSeconds")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Form")
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("MassGrams")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("IngredientId");
 
@@ -679,19 +718,19 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Recipes.OtherIngredientDetail", b =>
             {
                 b.Property<Guid>("IngredientId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Purpose")
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("Quantity")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Unit")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("IngredientId");
 
@@ -701,31 +740,31 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Recipes.PackagingPlan", b =>
             {
                 b.Property<Guid>("RecipeVersionId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("ConditioningDurationSeconds")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int?>("ConditioningTemperatureC")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Method")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Notes")
                     .HasMaxLength(8000)
-                    .HasColumnType("character varying(8000)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("PackagedVolumeMl")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid?>("PrimingIngredientId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("TargetCarbonationVolumesCo2")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("RecipeVersionId");
 
@@ -737,53 +776,53 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Recipes.RecipeIngredient", b =>
             {
                 b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("AdditionStage")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("AdditionTimingSeconds")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Category")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid?>("FermentationStepId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Notes")
                     .HasMaxLength(8000)
-                    .HasColumnType("character varying(8000)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("Order")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid?>("ProcessStepId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("ProductCode")
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("RecipeVersionId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Supplier")
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("TimingReference")
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("Id");
 
@@ -805,36 +844,36 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Recipes.RecipeProcessStep", b =>
             {
                 b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("DurationSeconds")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Instructions")
                     .HasMaxLength(8000)
-                    .HasColumnType("character varying(8000)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("Order")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Phase")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<Guid>("RecipeVersionId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<int?>("TargetC")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("VolumeMl")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -850,97 +889,97 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Recipes.RecipeVersion", b =>
             {
                 b.Property<Guid>("Id")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Author")
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("BatchVolumeMl")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("BoilDurationSeconds")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("BoilVolumeMl")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("BrewhouseEfficiencyPercent")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("CarbonationVolumesCo2")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("ConcurrencyToken")
                     .IsConcurrencyToken()
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long>("CreatedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Description")
                     .HasMaxLength(8000)
-                    .HasColumnType("character varying(8000)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("MashEfficiencyPercent")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Notes")
                     .HasMaxLength(8000)
-                    .HasColumnType("character varying(8000)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("PublishedUtc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<Guid>("RecipeId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("RecipeType")
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int>("RevisionNumber")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Status")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("StyleCode")
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("StyleGuide")
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("StyleName")
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("TargetAbvPercent")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("TargetColourEbc")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int?>("TargetFinalGravity")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("TargetIbu")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("TargetMashPh")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int?>("TargetOriginalGravity")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("Id");
 
@@ -958,29 +997,29 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Recipes.TargetWaterProfile", b =>
             {
                 b.Property<Guid>("RecipeVersionId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("BicarbonateMgPerL")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("CalciumMgPerL")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("ChlorideMgPerL")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("MagnesiumMgPerL")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Notes")
                     .HasMaxLength(8000)
-                    .HasColumnType("character varying(8000)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("SodiumMgPerL")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("SulfateMgPerL")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("RecipeVersionId");
 
@@ -990,35 +1029,35 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Recipes.WaterDetail", b =>
             {
                 b.Property<Guid>("IngredientId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("BicarbonateMgPerL")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("CalciumMgPerL")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("ChlorideMgPerL")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("MagnesiumMgPerL")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("Ph")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long?>("SodiumMgPerL")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("SourceName")
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("SulfateMgPerL")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("VolumeMl")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.HasKey("IngredientId");
 
@@ -1028,39 +1067,39 @@ partial class _20261231224214_Initial
         modelBuilder.Entity("BrewIoT.Server.Recipes.YeastDetail", b =>
             {
                 b.Property<Guid>("IngredientId")
-                    .HasColumnType("uuid");
+                    .HasColumnType("TEXT");
 
                 b.Property<long?>("AttenuationPercent")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Form")
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<string>("Manufacturer")
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int?>("PitchTemperatureC")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<long>("Quantity")
-                    .HasColumnType("bigint");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("QuantityUnit")
                     .IsRequired()
                     .HasMaxLength(32)
-                    .HasColumnType("character varying(32)");
+                    .HasColumnType("TEXT");
 
                 b.Property<int?>("RecommendedMaxC")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<int?>("RecommendedMinC")
-                    .HasColumnType("integer");
+                    .HasColumnType("INTEGER");
 
                 b.Property<string>("Strain")
                     .HasMaxLength(200)
-                    .HasColumnType("character varying(200)");
+                    .HasColumnType("TEXT");
 
                 b.HasKey("IngredientId");
 
@@ -1144,6 +1183,15 @@ partial class _20261231224214_Initial
                     .HasForeignKey("JobId", "StageId")
                     .HasPrincipalKey("JobId", "Id")
                     .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("BrewIoT.Server.Data.Runs.DeviceContact", b =>
+            {
+                b.HasOne("BrewIoT.Server.Data.Runs.Controller", null)
+                    .WithOne()
+                    .HasForeignKey("BrewIoT.Server.Data.Runs.DeviceContact", "DeviceId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("BrewIoT.Server.Data.Runs.DevicePolicy", b =>

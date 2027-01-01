@@ -10,6 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../shared/BrewIoT.Device.Contracts/BrewIoT.Device.Contracts.csproj" IsAspireProjectResource="false" />
     <PackageReference Include="Aspire.Hosting.Dotnet" Version="17.0.2" />
     <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.2" />
     <PackageReference Include="CommunityToolkit.Aspire.Hosting.SQLite" Version="17.0.0" />

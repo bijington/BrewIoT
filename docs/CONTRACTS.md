@@ -1,6 +1,6 @@
 # BIOT-006 · Contract boundaries
 
-This first slice specifies a job selection and the executable start message. It introduces no v1 endpoint, subscription, publisher, hardware adapter or database change. Sending either JSON example to the existing API cannot start a controller.
+For current transport and delivery requirements see [MQTT v1](MQTT.md). This first slice specifies a job selection and the executable start message. It introduces no v1 endpoint, subscription, publisher, hardware adapter or database change. Sending either JSON example to the existing API cannot start a controller.
 
 ## Ownership
 

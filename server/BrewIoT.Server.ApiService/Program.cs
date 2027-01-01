@@ -1,3 +1,5 @@
+using BrewIoT.Server.ApiService;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using BrewIoT.Server.ApiService.V1;
 using Microsoft.AspNetCore.Authentication;
 using BrewIoT.Server.Data.Contexts;
@@ -15,11 +17,39 @@ var connectionString = builder.Configuration.GetConnectionString("BrewDb")
 var provider = builder.Configuration["Database:Provider"] ?? "Sqlite";
 var container = Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER") is "true" or "1"
     || File.Exists("/.dockerenv") || File.Exists("/run/.containerenv");
-builder.Services.AddSingleton<IDbContextFactory<BrewContext>>(new BrewContextFactory(provider, connectionString, container));
+IDbContextFactory<BrewContext> databaseFactory = new BrewContextFactory(provider, connectionString, container);
+builder.Services.AddSingleton(databaseFactory);
 builder.Services.AddScoped(sp => sp.GetRequiredService<IDbContextFactory<BrewContext>>().CreateDbContext());
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<RecipeStore>();
 builder.Services.AddScoped<RunStore>();
+var freshness = builder.Configuration.GetValue("Broker:HeartbeatTimeoutSeconds", 30);
+if (freshness is < 10 or > 300) throw new InvalidOperationException("Heartbeat timeout outside 10–300 seconds.");
+var retention = builder.Configuration.GetValue("History:RetentionDays", 90);
+if (retention is < 1 or > 3650) throw new InvalidOperationException("History retention outside 1–3650 days.");
+builder.Services.AddSingleton(new MonitoringSettings(TimeSpan.FromSeconds(freshness), TimeSpan.FromDays(retention)));
+builder.Services.AddSingleton<HistoryStore>();
+builder.Services.AddSingleton<Snapshots>();
+builder.Services.AddHostedService<MonitoringWorker>();
+builder.Services.AddSignalR(options => options.MaximumReceiveMessageSize = 4096);
+builder.Services.AddSingleton(sp => new DispatchStore(databaseFactory, sp.GetRequiredService<TimeProvider>(),
+    TimeSpan.FromSeconds(freshness)));
+
+builder.Services.AddHealthChecks().AddAsyncCheck("database", async ct =>
+{
+    await using var db = await databaseFactory.CreateDbContextAsync(ct);
+    // A missing SQLite file can still pass a connection-only check.
+    await db.Set<BrewIoT.Server.Recipes.BeerRecipe>().AnyAsync(ct);
+    return HealthCheckResult.Healthy();
+}, timeout: TimeSpan.FromSeconds(4));
+if (builder.Configuration["Broker:Endpoint"] != null)
+{
+    builder.Services.AddSingleton<BrokerConnection>();
+    builder.Services.AddSingleton<DispatchWorker>();
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<DispatchWorker>());
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<BrokerConnection>());
+    builder.Services.AddHealthChecks().AddCheck<BrokerConnection>("mqtt");
+}
 
 builder.Services.AddAuthentication("Bearer").AddScheme<AuthenticationSchemeOptions, OperatorAuthentication>("Bearer", null);
 builder.Services.AddAuthorization();
@@ -57,6 +87,8 @@ app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapOperatorApi();
+app.MapHub<MonitoringHub>(BrewIoT.Shared.Models.V1.Monitoring.HubPath).RequireAuthorization();
 
+app.MapDefaultEndpoints();
 
 await app.RunAsync();

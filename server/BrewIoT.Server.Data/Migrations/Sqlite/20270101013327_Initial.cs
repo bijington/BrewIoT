@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace BrewIoT.Server.Data.Migrations.Sqlite;
 
 /// <inheritdoc />
-public partial class _20261231224211_Initial : Migration
+public partial class _20270101013327_Initial : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -87,6 +87,34 @@ public partial class _20261231224211_Initial : Migration
                     name: "FK_RecipeVersions_BeerRecipes_RecipeId",
                     column: x => x.RecipeId,
                     principalTable: "BeerRecipes",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+            });
+
+        migrationBuilder.CreateTable(
+            name: "DeviceContact",
+            columns: table => new
+            {
+                DeviceId = table.Column<Guid>(type: "TEXT", nullable: false),
+                ConnectionId = table.Column<Guid>(type: "TEXT", nullable: false),
+                BootId = table.Column<Guid>(type: "TEXT", nullable: false),
+                SessionId = table.Column<Guid>(type: "TEXT", nullable: false),
+                HeartbeatSequence = table.Column<long>(type: "INTEGER", nullable: false),
+                PulseUtc = table.Column<long>(type: "INTEGER", nullable: false),
+                Disconnected = table.Column<bool>(type: "INTEGER", nullable: false),
+                StateSequence = table.Column<long>(type: "INTEGER", nullable: false),
+                StateUtc = table.Column<long>(type: "INTEGER", nullable: true),
+                StateEventId = table.Column<Guid>(type: "TEXT", nullable: true),
+                StateJson = table.Column<string>(type: "TEXT", maxLength: 32768, nullable: true),
+                ReadingSequence = table.Column<long>(type: "INTEGER", nullable: false)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_DeviceContact", x => x.DeviceId);
+                table.ForeignKey(
+                    name: "FK_DeviceContact_Controller_DeviceId",
+                    column: x => x.DeviceId,
+                    principalTable: "Controller",
                     principalColumn: "Id",
                     onDelete: ReferentialAction.Restrict);
             });
@@ -863,6 +891,9 @@ public partial class _20261231224211_Initial : Migration
 
         migrationBuilder.DropTable(
             name: "ControllerReading");
+
+        migrationBuilder.DropTable(
+            name: "DeviceContact");
 
         migrationBuilder.DropTable(
             name: "FermentableDetail");
