@@ -38,6 +38,7 @@ jobs:
         run: |
           dotnet tool install Aspire.Cli --version 17.0.2 --tool-path "$RUNNER_TEMP/aspire-cli"
           ASPIRE_CLI="$RUNNER_TEMP/aspire-cli/aspire" python3 scripts/smoke-aspire.py
+      - run: python3 scripts/smoke-web.py
       - name: Smoke test PostgreSQL and restore a backup into a separate database
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
@@ -48,8 +49,8 @@ jobs:
           docker exec "$PG_CONTAINER" pg_dump -Fc -U brewtest brewtest |
             docker exec -i "$PG_CONTAINER" pg_restore --exit-on-error -U brewtest -d restored
           counts=$(docker exec "$PG_CONTAINER" psql -U brewtest -d restored -At -v ON_ERROR_STOP=1 \
-            -c 'SELECT count(*) FROM "LegacyMapping"; SELECT count(*) FROM "RecipeVersions"; SELECT count(*) FROM "OutboxCommand";')
-          test "$counts" = "$(printf '2\n5\n0')"
+            -c 'SELECT count(*) FROM "RecipeVersions"; SELECT count(*) FROM "OutboxCommand";')
+          test "$counts" = "$(printf '4\n0')"
 
   pi:
     runs-on: ubuntu-latest

@@ -22,25 +22,9 @@ P0 (Pi-first release): local deployment; exact full recipe schema and persistenc
 
 Out of scope: automated hot-side brewing, pumps/valves, inventory, BeerXML/BeerJSON, automatic firmware updates, Internet-facing services, cloud dependency and multi-zone device control. The system supports multiple registered devices, at most one pending/active job per device.
 
-## 2. Repository review
+## 2. Development baseline
 
-Static review of the repository file tree and selected source files at the baseline commit. No build, runtime test or connected hardware test was performed.
-
-| Existing area | Finding | Required change |
-|---|---|---|
-| `server/BrewIot.Server.AppHost` | Aspire 9.5.2 on .NET 9 connects the API, Razor Pages web app and SQLite resource. AppHost calls the DB resource `my-database` while API requests connection name `brewdb`. WaitFor calls are commented out. | Align resource names and dependencies, add broker and deployable dashboard. Upgrade supported packages. |
-| `server/BrewIot.Server.Web` | Razor Pages for devices/recipes and an HTTP API client already exist. | Keep Razor Pages, finish recipe editor and add live dashboard/jobs/history. Avoid a rewrite. |
-| `server/BrewIot.Server.ApiService` | DeviceController has CRUD and readings endpoints. RecipeController GET/POST stores name/version but not the steps. JobController creates a device-only job; it does not create stages or a recipe snapshot, and its existing-job check risks blocking subsequent runs. | Complete contracts, validation, jobs and MQTT orchestration. |
-| `server/BrewIot.Server.Data` | EF Core SQLite, BrewContext, migrations, Device, DeviceReading, Recipe, RecipeStep, Job, JobStage already exist. RecipeStep entity only defines name/id, unlike shared contract. | Extend schema with durable versioned profiles, stage parameters, timestamps, state/events. |
-| `shared/BrewIoT.Shared.Models/Device.cs` | Shared RecipeStep has target temperature and duration; DeviceType only has Unknown and Meadow. Several shared models live in one file. | Preserve compat where practical, separate DTOs, add RaspberryPi, versioned MQTT contracts and explicit units/order. |
-| `device/BrewIoT.Device.Api` | HTTP client created per call; stage route has hardcoded ID, and its routes do not match the current server routes; readings posted separately. | Replace controller network path with MQTT; preserve HTTP between UI and server. |
-| `device/BrewIoT.Device.Meadow` | Meadow SDK, F7FeatherV2, netstandard2.1. JobController sets hard-coded Cold crash at 2°C; API polling and reading reports are commented out. TemperatureController has PID, LM35 ambient, MAX31865/PT100 liquid sensing and inverted PWM outputs. Run uses sequential reads/writes and a delay. | Remove static/hardcoded job state, extract execution and control logic, review outputs and fault handling, add MQTT. |
-| `device/BrewIoT.Device.Pi` | .NET 9 host with GPIO and Iot.Device.Bindings. MAX31865 construction/actual temperature reading and relay control are commented out. | Complete hardware adapters and reuse runtime. |
-| Repository hygiene | Case-variant server folders, legacy _ApiService, tracked empty recipe database, no visible test or deployment projects. | Canonicalise paths with case-sensitive Linux CI; remove obsolete code after confirming references; ignore generated databases; add tests and deployment manifests. |
-
-### Refactoring principle
-
-Existing structure is a resource, not a compatibility obligation. Retain useful sensor/PID code, proven UI and data, but replace static job controllers, polling, duplicate contracts, legacy API projects and unused scaffolding where simplification helps. Razor Pages and MAUI are reasonable starting points; redesign where justified. Remove obsolete references and build paths with CI verification. Preserve usable data via documented migration/export and obtain approval before destructive resets. No need to retain unused internal device HTTP endpoints after MQTT cutover; both actual clients use a single versioned API.
+BrewIoT is unreleased. Use fresh installations, a single versioned operator API and a separate MQTT controller contract. Keep hardware verification independent of server and client tests. See the [audit](AUDIT.md) for historical build evidence.
 
 ## 3. Target architecture
 
@@ -111,7 +95,7 @@ Acceptance P0: Pi and simulator identify, report readings, accept a valid profil
 
 A recipe is a reusable definition; a recipe version contains a snapshot of the planned beer; a brew batch is an actual brew associated with a published version; a job is an executable fermentation or conditioning activity on a device. The following target schema covers a full beer recipe without requiring all non-control UX features in P0.
 
-**Conventions:** IDs are application-generated UUIDs (legacy IDs explicitly mapped); required unless marked “?”. All foreign keys and parent indexes explicit. Integer seconds, canonical metric units, finite decimal quantities with defined precision; use portable scaled integers for quantities requiring exact DB round-trip/comparison (e.g. grams, millilitres, milli-degrees Celsius). Gravity uses specific-gravity decimal (e.g. 1.050); store UTC instants consistently. Enums stable codes, not display labels. Validation enforces non-negative quantities and sensible bounds; temperatures additionally constrained by device capabilities. Child collections explicitly ordered.
+**Conventions:** IDs are application-generated UUIDs; required unless marked “?”. All foreign keys and parent indexes explicit. Integer seconds, canonical metric units, finite decimal quantities with defined precision; use portable scaled integers for quantities requiring exact DB round-trip/comparison (e.g. grams, millilitres, milli-degrees Celsius). Gravity uses specific-gravity decimal (e.g. 1.050); store UTC instants consistently. Enums stable codes, not display labels. Validation enforces non-negative quantities and sensible bounds; temperatures additionally constrained by device capabilities. Child collections explicitly ordered.
 
 | Entity | Fields (minimum; ? = nullable) |
 |---|---|
@@ -146,7 +130,7 @@ The public DTOs use UUID/Guid for IDs, DateTimeOffset UTC for timestamps, nullab
 | Field category | DTO units/type | Storage/validation |
 |---|---|---|
 | Names / labels | string | 1–200 chars trimmed; optional codes/supplier max 200; notes max 8,000 |
-| Identifiers / FK | Guid | non-empty, no provider-generated identity; legacy map |
+| Identifiers / FK | Guid | non-empty, no provider-generated identity |
 | Order / revision | int | order starts at 1; unique per parent; revision positive, monotonic |
 | Time / duration | UTC instant / long seconds | UTC with explicit offset; non-negative durations, fermentation hold strictly positive; local elapsed monotonic |
 | Temperatures / tolerance | decimal Celsius | signed integer milli-Celsius (0.001°C); tolerance positive, validate limits by device; optional sensor values null on fault |
@@ -182,7 +166,7 @@ erDiagram
     Device ||--o{ DeviceReading : reports
 ```
 
-Constraints: unique (recipeId, revisionNumber), (recipeVersionId, order) per ordered collection, (profileId, order), (jobId, order), (deviceId, revisionNumber) for policies, (deviceId, bootId, sequence) for readings and (deviceId, bootId, eventSequence) for events. Published versions and all children immutable; history uses restrictive FKs/soft archive. Job and batch reference same recipe revision; profile belongs to that revision; job policy belongs to chosen device; stage/source step matches job profile. Job/outbox/device lease created in one DB transaction; release only on confirmed terminal state or explicit audited recovery. Batch can contain multiple sequential jobs; job completion does not mean beer packaged. Index reading/job/event queries by IDs and time. Migrate legacy data explicitly; old steps missing target/duration become incomplete drafts, cannot execute. No EF navigation graphs in API. Serialize and test optional complete recipe fields without requiring their UI yet.
+Constraints: unique (recipeId, revisionNumber), (recipeVersionId, order) per ordered collection, (profileId, order), (jobId, order), (deviceId, revisionNumber) for policies, (deviceId, bootId, sequence) for readings and (deviceId, bootId, eventSequence) for events. Published versions and all children immutable; history uses restrictive FKs/soft archive. Job and batch reference same recipe revision; profile belongs to that revision; job policy belongs to chosen device; stage/source step matches job profile. Job/outbox/device lease created in one DB transaction; release only on confirmed terminal state or explicit audited recovery. Batch can contain multiple sequential jobs; job completion does not mean beer packaged. Index reading/job/event queries by IDs and time. No EF navigation graphs in API. Serialize and test optional complete recipe fields without requiring their UI yet.
 
 ### P0 recipe/profile editor and batch selection (both clients)
 
@@ -295,7 +279,7 @@ Require broker authentication, per-device topic ACLs and TLS with validation; se
 | Epic | Deliverable and checkpoint |
 |---|---|
 | 1. Foundation/refactoring (P0) | Rationalise existing projects, remove obsolete code, canonical paths, .NET 11 server/Pi and supported MAUI tooling, shared contracts, pinned packages, separate Linux and MAUI CI. |
-| 2. Persistence (P0) | Full recipe/ingredient/process/batch schema, dual EF provider configs/migrations, shared relational tests and legacy-data migration. |
+| 2. Persistence (P0) | Full recipe/ingredient/process/batch schema, dual EF provider configs/migrations, shared relational tests and fresh installation checks. |
 | 3. Server deployment (P0) | ARM64 Compose, persistent SQLite, optional Postgres, Mosquitto, protected Aspire dashboard, backup/restore, HTTPS for both clients. |
 | 4. MQTT/simulator (P0) | Protocol, broker ACLs, API subscriber, outbox, simulator, status/telemetry, policy and heartbeat/reconciliation. |
 | 5. Profile/batch authoring (P0) | Round-trip full recipe model, basic metadata and versioned fermentation-profile editing and batches in web and MAUI. |
@@ -326,7 +310,7 @@ The decisions in section 1 are confirmed. Remaining inputs:
 2. Which MAUI targets (Android, iOS, Windows, macOS) are required first? All supported targets must have full functional parity.
 3. Confirm preferred network-loss defaults/limits per device. Proposed safe defaults: Pause and explicit reboot recovery; selectable Continue with explicit max-time configuration.
 4. Whether rich manual ingredient editing should enter immediately after controller support or remain a later milestone. Full schema defined now; temperature-control workflow first as requested.
-5. Existing database records to retain; no destructive reset without agreement.
+5. Start with an empty database for each installation.
 
 ## References
 

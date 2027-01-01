@@ -1,40 +1,9 @@
-@BrewIoT.Server.ApiService_HostAddress = https://localhost:7207
+@api = https://localhost:7207/api/v1
 
-#GET {{BrewIoT.Server.ApiService_HostAddress}}/job/stage/1
-#Accept: application/json
-
-#POST https://localhost:7207/job
-#Content-Type: application/json
-#Accept-Language: en-US,en;q=0.5
-#
-#  {
-#    "id": 1,
-#    "device": {
-#      "id": 3,
-#      "name": "Jim",
-#      "deviceType": 0
-#    },
-#    "recipe": {
-#      "id": 2,
-#      "version": 0,
-#      "name": "Test",
-#      "steps": []
-#    }
-#  }
-
-#POST {{BrewIoT.Server.ApiService_HostAddress}}/Device/reading/1
-#Content-Type: application/json
-#Accept-Language: en-US,en;q=0.5
-#
-#  {
-#    "liquidTemperature": 1,
-#    "ambientTemperature": 21
-#  }
-
-GET {{BrewIoT.Server.ApiService_HostAddress}}/device/latest-reading/1
-
-#GET https://api.football-data.org/v4/competitions/
-#X-Auth-Token: f6a950761843420499cae7dab7bf8931
- 
+GET {{api}}/devices
+Authorization: Bearer {{$processEnv Authentication__ReaderToken}}
 
 ###
+
+GET {{api}}/recipes
+Authorization: Bearer {{$processEnv Authentication__ReaderToken}}

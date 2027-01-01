@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using BrewIoT.Server.Web;
+using BrewIoT.Shared.Models.V1;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -10,23 +11,33 @@ builder.AddServiceDefaults();
 builder.Services.AddRazorPages();
 
 var preview = builder.Environment.IsDevelopment() && builder.Configuration["Preview:Enabled"] == "true";
-builder.Services.AddHttpClient<BrewIoT.Shared.Models.V1.OperatorClient>(client =>
+builder.Services.AddDistributedMemoryCache();
+builder.Services.AddSession(options =>
+{
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Strict;
+});
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddHttpClient<OperatorClient>((services, client) =>
 {
     client.BaseAddress = new("https+http://apiservice");
-    if (!preview) return;
-    var address = new Uri(builder.Configuration["Preview:Api"]!);
-    if (address.Host != "127.0.0.1" || address.Scheme != "http")
-        throw new InvalidOperationException("Preview requires a local sample API.");
-    client.BaseAddress = address;
-    client.DefaultRequestHeaders.Authorization = new("Bearer", builder.Configuration["Preview:Token"]);
-});
-
-builder.Services.AddHttpClient<DeviceApiClient>(client =>
+    if (preview)
     {
-        // This URL uses "https+http://" to indicate HTTPS is preferred over HTTP.
-        // Learn more about service discovery scheme resolution at https://aka.ms/dotnet/sdschemes.
-        client.BaseAddress = new("https+http://apiservice");
-    });
+        var address = new Uri(builder.Configuration["Preview:Api"]!);
+        if (address.Host != "127.0.0.1" || address.Scheme != "http")
+            throw new InvalidOperationException("Preview requires a local sample API.");
+        client.BaseAddress = address;
+        client.DefaultRequestHeaders.Authorization = new("Bearer", builder.Configuration["Preview:Token"]);
+        return;
+    }
+    client.Timeout = TimeSpan.FromSeconds(15);
+    var session = services.GetRequiredService<IHttpContextAccessor>().HttpContext?.Session;
+    if (session?.GetString("token") is string token)
+    {
+        client.BaseAddress = new("https://apiservice");
+        client.DefaultRequestHeaders.Authorization = new("Bearer", token);
+    }
+});
 
 if (builder.Configuration.GetValue<bool>("Health:CheckApi"))
     builder.Services.AddHealthChecks().AddCheck<ApiHealth>("api", timeout: TimeSpan.FromSeconds(5));
@@ -44,6 +55,7 @@ if (!app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 
 app.UseRouting();
+app.UseSession();
 
 app.UseAuthorization();
 

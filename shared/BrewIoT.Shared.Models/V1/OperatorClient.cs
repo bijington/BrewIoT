@@ -1,3 +1,4 @@
+using BrewIoT.Shared.Models.Http.V1;
 using System;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -100,8 +101,8 @@ public sealed class OperatorClient(HttpClient http)
     public Task<PolicyDto> RequestPolicyAsync(Guid id, PolicyEdit input, CancellationToken ct = default) =>
         Send(HttpMethod.Put, $"devices/{id}/policy", input, Json.PolicyEdit, Json.PolicyDto, ct);
 
-    public Task<JobDto> StartAsync(StartRequest input, CancellationToken ct = default) =>
-        Send(HttpMethod.Post, "jobs", input, Json.StartRequest, Json.JobDto, ct);
+    public Task<JobDto> StartAsync(StartJobRequest input, CancellationToken ct = default) =>
+        Send(HttpMethod.Post, "jobs", input, Json.StartJobRequest, Json.JobDto, ct);
 
     public Task<JobDto> JobAsync(Guid id, CancellationToken ct = default) => Get($"jobs/{id}", Json.JobDto, ct);
 
