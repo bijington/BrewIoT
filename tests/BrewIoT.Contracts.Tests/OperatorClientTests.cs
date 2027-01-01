@@ -43,11 +43,11 @@ public sealed class OperatorClientTests
     [Fact]
     public void BothClientsDistinguishStaleFromUnconfirmedControl()
     {
-        var offline = new DeviceSnapshot(Guid.NewGuid(), false, null, Guid.NewGuid(), "CancelPending", null, null);
+        var offline = new DeviceSnapshot(Guid.NewGuid(), false, null, Guid.NewGuid(), "cancelPending", null, null);
         Assert.Equal("Offline · Cancellation unconfirmed", LiveStatus.From(offline).Message);
-        var stale = offline with { Online = true, RequestedState = "DispatchUncertain" };
+        var stale = offline with { Online = true, RequestedState = "dispatchUncertain" };
         Assert.Equal("Stale · Start unconfirmed", LiveStatus.From(stale).Message);
-        var current = stale with { RequestedState = "Running",
+        var current = stale with { RequestedState = "running",
             Report = new(Guid.NewGuid(), 2, DateTimeOffset.UnixEpoch, "running", stale.ActiveJobId, null, 0, 0, 1, "holding") };
         Assert.Equal("holding", LiveStatus.From(current).Message);
     }

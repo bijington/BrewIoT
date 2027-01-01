@@ -20,7 +20,7 @@ M5 starts from M4 commit `bd4c3b0`. Both clients use [OperatorConnection](../sha
 
 On Home (web) or Status (MAUI), select a controller and an open batch from a published recipe. The pickers load up to 100 devices and the latest 100 batches. On web you can also open a selected batch from Recipes. Choose **Check before start**, review the controller ID, batch, published revision, offline policy and ordered holds, then confirm. The API checks availability again. Refresh before retrying any request that timed out.
 
-Both roles can monitor. Operators can pause, resume or request cancellation. A command acknowledgement and the controller report are shown separately. Hold remaining uses the reported accumulated hold time. Temperatures and outputs show the sample timestamp and require a matching boot, job and stage. Stale connections clear live details. A device offline from the API can still be running. A cancellation request can remain unconfirmed until the device reconnects. The local stop remains essential.
+Both roles can monitor. Operators can pause, resume or request cancellation. A command acknowledgement and the controller report are shown separately. Hold remaining uses the reported accumulated hold time. Temperatures, outputs and sample fault flags require a matching boot, job and stage and a reading less than 30 seconds behind fresh state. Only a matching rejected or expired pause or resume can be retried while pending. Stale connections clear live details. A device offline from the API can still be running. A cancellation request can remain unconfirmed until the device reconnects. The local stop remains essential.
 
 ## Session behaviour
 
@@ -31,6 +31,8 @@ The website verifies the token and stores it in a bounded, in-process session. A
 MAUI saves the validated HTTPS origin and token together in platform SecureStorage. It checks the saved pair at launch. Editing the address clears the token input. Sign out removes the pair. There is no plaintext fallback. HTTP redirects are disabled and hub requests must remain on the configured origin.
 
 The shared watcher reads a fresh snapshot before every SignalR subscription. The hub confirms unchanged status every ten seconds. A lost stream clears the live projection and retries with backoff up to 30 seconds. Authentication and certificate failures require intervention. The watcher never replays mutations. Unconfirmed starts and cancellations remain visible even if the device is offline.
+
+Only a new recipe starts with a suggested fermentation stage. An existing recipe can remain unscheduled, and an empty draft profile can be saved. Preflight and start both require published stages. Search compares names using ordinal case-insensitive matching before paging on either provider.
 
 ## Run history · BIOT-025
 

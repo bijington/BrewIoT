@@ -150,6 +150,7 @@ def verify_jobs(api, device, folder):
         wait_for(lambda: call("GET", url).get("reportedState") == "running", "running simulator", 20)
         assert call("GET", url, token=reader)["acceptedUtc"]
         live = call("GET", "devices/" + device + "/snapshot")
+        assert live["requestedState"] == "running"
         assert live["report"]["stagePhase"] == "holding"
         assert live["run"]["stage"] == "Primary" and live["run"]["durationSeconds"] == 40
         assert live["run"]["command"]["acknowledgedUtc"] and live["run"]["command"]["status"] == "accepted"

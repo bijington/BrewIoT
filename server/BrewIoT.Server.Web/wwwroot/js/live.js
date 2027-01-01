@@ -12,21 +12,26 @@ field("job").addEventListener("submit", event => {
         event.preventDefault();
 });
 let stream, watchdog;
+function armWatchdog() {
+    clearTimeout(watchdog);
+    watchdog = setTimeout(subscribe, 25000);
+}
 function subscribe() {
     clearTimeout(watchdog);
     stream?.close();
     render({State: stream ? "Stale · Reconnecting" : "Connecting…"});
     const current = new EventSource("/?handler=Watch&id=" + encodeURIComponent(controller.value));
     stream = current;
+    armWatchdog();
     current.onmessage = event => {
         if (stream !== current) return;
-        clearTimeout(watchdog);
+        armWatchdog();
         render(JSON.parse(event.data));
-        watchdog = setTimeout(subscribe, 25000);
     };
     current.onerror = () => {
         if (stream !== current) return;
-        clearTimeout(watchdog);
+        if (current.readyState === EventSource.CLOSED) clearTimeout(watchdog);
+        else armWatchdog();
         render({State: current.readyState === EventSource.CLOSED
             ? "Stale · Sign in again" : "Stale · Reconnecting"});
     };

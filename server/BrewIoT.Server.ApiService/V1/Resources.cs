@@ -68,9 +68,10 @@ internal static partial class OperatorApi
             await store.ArchiveBatchAsync(id, ct, version);
             return Results.NoContent();
         });
-        write.MapPost("/jobs/preflight", async (StartJobRequest input, int expectedPolicy, DispatchStore store,
+        write.MapPost("/jobs/preflight", async (StartJobRequest input, int expectedPolicy, BrewContext db, DispatchStore store,
             IServiceProvider services, CancellationToken ct) =>
         {
+            await ValidateStart(input, db, ct);
             await store.StartAsync(input.DeviceId, input.BatchId, services.GetService<BrokerConnection>()?.Connection,
                 ct, expectedPolicy, preflight: true);
             return Results.NoContent();
@@ -157,8 +158,7 @@ internal static partial class OperatorApi
             command.AcknowledgedUtc, command.RejectionReason);
     }
 
-    static async Task<IResult> StartJob(StartJobRequest input, int? expectedPolicy, BrewContext db, DispatchStore store,
-        IServiceProvider services, CancellationToken ct)
+    static async Task ValidateStart(StartJobRequest input, BrewContext db, CancellationToken ct)
     {
         var batch = await db.Set<BrewBatch>().FindAsync([input.BatchId], ct);
         if (batch == null || batch.Status is BatchStatus.Archived or BatchStatus.Completed ||
@@ -167,6 +167,12 @@ internal static partial class OperatorApi
             throw new ArgumentException("Select an open batch with a published fermentation profile.");
         if (!await db.Set<Controller>().AnyAsync(d => d.Id == input.DeviceId && d.ArchivedUtc == null, ct))
             throw new ArgumentException("Select a registered device.");
+    }
+
+    static async Task<IResult> StartJob(StartJobRequest input, int? expectedPolicy, BrewContext db, DispatchStore store,
+        IServiceProvider services, CancellationToken ct)
+    {
+        await ValidateStart(input, db, ct);
         var job = await store.StartAsync(input.DeviceId, input.BatchId, services.GetService<BrokerConnection>()?.Connection, ct, expectedPolicy);
         return Results.Accepted($"/api/v1/jobs/{job.Id}", await JobView(job.Id, db, ct));
     }

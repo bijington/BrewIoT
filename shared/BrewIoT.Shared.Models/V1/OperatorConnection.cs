@@ -22,11 +22,11 @@ public sealed record LiveStatus(DeviceSnapshot? Snapshot, string Message, bool R
             : snapshot.Report.StagePhase ?? snapshot.Report.Status;
         var pending = snapshot.RequestedState switch
         {
-            "DispatchPending" => "Start pending",
-            "DispatchUncertain" => "Start unconfirmed",
-            "CancelPending" => "Cancellation unconfirmed",
-            "PausePending" => "Pause pending",
-            "ResumePending" => "Resume pending",
+            "dispatchPending" => "Start pending",
+            "dispatchUncertain" => "Start unconfirmed",
+            "cancelPending" => "Cancellation unconfirmed",
+            "pausePending" => "Pause pending",
+            "resumePending" => "Resume pending",
             _ => null
         };
         return new(snapshot, pending == null ? state : $"{state} · {pending}");

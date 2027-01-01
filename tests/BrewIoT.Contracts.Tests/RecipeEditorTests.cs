@@ -11,6 +11,12 @@ public sealed class RecipeEditorTests
         var version = new VersionDto(Guid.NewGuid(), Guid.NewGuid(), 1, "published",
             DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, Guid.NewGuid(), new() { Name = "Manual" });
         Assert.Empty(RecipeEditor.Open(version).Stages);
+        var draft = RecipeEditor.Open(version with { Status = "draft" });
+        Assert.Empty(draft.Stages);
+        draft.Change("add");
+        Assert.NotEqual(Guid.Empty, draft.Profile().Id);
+        draft.Change("remove", 0);
+        Assert.Empty(draft.Profile().Steps);
     }
 
     [Fact]
@@ -86,5 +92,16 @@ public sealed class RecipeEditorTests
         other.Name = "Native amber";
         other.Stages[0].Hold = "2d 3h 5m 9s";
         await other.SaveAsync(api, null, default);
+
+        var manual = await api.CreateAsync(new() { Name = "Manual" });
+        var editor = RecipeEditor.Open(manual);
+        editor.Name = "Manual edit";
+        await editor.SaveAsync(api, manual.Id, default);
+        Assert.Null((await api.VersionAsync(manual.Id)).Content.Profile);
+        editor.Change("add");
+        await editor.SaveAsync(api, manual.Id, default);
+        editor.Change("remove", 0);
+        await editor.SaveAsync(api, manual.Id, default);
+        Assert.Empty((await api.VersionAsync(manual.Id)).Content.Profile!.Steps);
     }
 }

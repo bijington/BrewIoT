@@ -75,17 +75,20 @@ internal static partial class OperatorApi
         int? limit, bool? includeArchived, bool? allVersions, string? search, CancellationToken ct)
     {
         if (search?.Length > 200) throw new ArgumentException("Search is limited to 200 characters.");
-        var term = search?.Trim().ToLowerInvariant() ?? "";
+        var term = search?.Trim() ?? "";
         var versions = db.Set<RecipeVersion>();
         var query = from v in versions
                     join r in db.Set<BeerRecipe>() on v.RecipeId equals r.Id
                     where (includeArchived == true || r.ArchivedUtc == null) &&
-                        (term == "" || v.Name.ToLower().Contains(term)) &&
                         (recipeId.HasValue ? v.RecipeId == recipeId : allVersions == true ||
                             !versions.Any(other => other.RecipeId == v.RecipeId && other.RevisionNumber > v.RevisionNumber))
                     orderby v.CreatedUtc descending, v.RevisionNumber descending, v.Id
                     select new { v.Id, v.RecipeId, v.RevisionNumber, v.Status, v.Name, v.ConcurrencyToken, r.ArchivedUtc };
-        var rows = await query.Page(offset, limit).ToListAsync(ct);
+        // Stream only summaries for filtered searches. SQLite lower() folds ASCII only.
+        var page = query.Page(offset, limit);
+        var rows = term.Length == 0 ? await page.ToListAsync(ct) :
+            await query.AsAsyncEnumerable().Where(v => v.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
+                .Skip(offset ?? 0).Take(limit ?? 25).ToListAsync(ct);
         return rows.Select(v => new VersionSummary(v.Id, v.RecipeId, v.RevisionNumber, Code(v.Status), v.Name,
             v.ConcurrencyToken, v.ArchivedUtc)).ToArray();
     }

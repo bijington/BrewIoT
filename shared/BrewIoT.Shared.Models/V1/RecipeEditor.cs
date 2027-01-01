@@ -113,10 +113,10 @@ public sealed class RecipeEditor
         return new()
         {
             Name = content?.Name, Description = content?.Description, Notes = content?.Notes,
-            ProfileId = profile?.Id ?? Guid.NewGuid(), ProfileName = profile?.Name ?? "Fermentation",
+            ProfileId = profile?.Id ?? (version == null ? Guid.NewGuid() : Guid.Empty), ProfileName = profile?.Name ?? "Fermentation",
             ProfileNotes = profile?.Notes, Token = version?.ConcurrencyToken ?? Guid.Empty,
             Stages = profile?.Steps.Select(StageInput.From).ToList() ??
-                (version is { Status: "published" } ? [] : [new() { Name = "Primary" }])
+                (version != null ? [] : [new() { Name = "Primary" }])
         };
     }
 
@@ -124,6 +124,7 @@ public sealed class RecipeEditor
     {
         if (action == "add" && Stages.Count < 32)
         {
+            if (ProfileId == Guid.Empty) ProfileId = Guid.NewGuid();
             Stages.Add(new() { Name = $"Stage {Stages.Count + 1}", Target = Stages.LastOrDefault()?.Target ?? "18" });
             return;
         }
@@ -136,7 +137,7 @@ public sealed class RecipeEditor
 
     public FermentationProfileDto Profile()
     {
-        if (Stages.Count is < 1 or > 32) throw new ArgumentException("Use 1–32 fermentation stages.");
+        if (Stages.Count > 32) throw new ArgumentException("Use up to 32 fermentation stages.");
         if (string.IsNullOrWhiteSpace(ProfileName)) throw new ArgumentException("Enter a profile name.");
         return new() { Id = ProfileId, Name = ProfileName.Trim(), Notes = Optional(ProfileNotes),
             Steps = Stages.Select((s, i) => s.Read(i + 1)).ToList() };
@@ -147,6 +148,12 @@ public sealed class RecipeEditor
     public async Task<Guid> SaveAsync(OperatorClient client, Guid? id, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(Name)) throw new ArgumentException("Enter a recipe name.");
+        if (id is Guid existing && ProfileId == Guid.Empty && Stages.Count == 0)
+        {
+            Token = (await client.EditMetadataAsync(existing, new(Token, Name.Trim(), Optional(Description),
+                Optional(Notes)), ct)).ConcurrencyToken;
+            return existing;
+        }
         var profile = Profile();
         if (id == null)
             return (await client.CreateAsync(new() { Name = Name.Trim(), Description = Optional(Description),

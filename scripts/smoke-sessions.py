@@ -144,6 +144,16 @@ def jobs(device):
             raise TimeoutError("No fresh simulator state")
         time.sleep(0.5)
 
+    manual = call("recipes", dict(name="No stages"))
+    call("versions/" + manual["id"] + "/publish", dict(concurrencyToken=manual["concurrencyToken"]))
+    planned = call("batches", dict(recipeVersionId=manual["id"], batchName="Manual"))
+    for route in ["jobs/preflight?expectedPolicy=2", "jobs?expectedPolicy=2"]:
+        try:
+            call(route, dict(deviceId=device, batchId=planned["id"]))
+            raise AssertionError("Unscheduled job allowed")
+        except urllib.error.HTTPError as error:
+            assert error.code == 422
+
     step = dict(order=1, name="Main", phase="fermentation", targetC=19, toleranceC=2,
                 controlMode="auto", timingMode="fromStageStart", durationSeconds=1200, stabilisationSeconds=0)
     draft = call("recipes", dict(name="Cross client", profile=dict(name="Ale", steps=[step])))
@@ -301,6 +311,10 @@ with tempfile.TemporaryDirectory(prefix="brew-session-") as directory:
             with browser.open(req, timeout=15) as response:
                 device = json.load(response)["id"]
             assert "Sign in to BrewIoT" in page("/")
+            recipe = urllib.request.Request(api + "/api/v1/recipes", json.dumps({"name": "Recovery sample"}).encode(),
+                {"Content-Type": "application/json", "Authorization": "Bearer " + operator})
+            with browser.open(recipe, timeout=15) as response:
+                assert response.status == 201
             assert "Sign in to BrewIoT" in page("/History")
             page("/Workspace/Recipes", expected=404)
             page("/SignIn", {"token": reader}, 400)
@@ -332,6 +346,7 @@ with tempfile.TemporaryDirectory(prefix="brew-session-") as directory:
                 page("/SignIn?handler=Logout", {"__RequestVerificationToken": csrf(home)})
                 assert "Sign in to BrewIoT" in page("/")
                 assert "Signed in as operator" in login(operator)
+                assert "Recovery sample" in page("/Recipes")
                 assert "https://localhost:18888/" in page("/History")
                 recipes()
                 dashboard = page("/")

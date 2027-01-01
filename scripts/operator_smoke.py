@@ -125,10 +125,12 @@ def verify(base, operator, reader):
     updated = dict(original["profile"], steps=[dict(original["profile"]["steps"][0], targetC=19.123)])
     token = call("PUT", version + "/profile", dict(token_of(full), profile=updated))
     call("PUT", version + "/profile", dict(token, profile=None), 422)
-    metadata = dict(name="New name", description="Draft", notes="Sample")
+    metadata = dict(name="MÄRZEN", description="Draft", notes="Sample")
     call("PUT", version + "/metadata", dict(token_of(full), **metadata), 409)
     token = call("PUT", version + "/metadata", dict(token, **metadata))
     assert call("GET", version)["content"] == dict(original, profile=updated, **metadata)
+    assert call("GET", "recipes?search=m%C3%A4rzen")[0]["id"] == full["id"]
+    assert not call("GET", "recipes?search=M%C3%84RZEN&offset=1")
     second = dict(step, name="Condition", order=1, phase="conditioning", targetC=12,
                   id=str(uuid.uuid4()), timingMode="fromStageStart")
     changed = dict(updated, steps=[second, dict(updated["steps"][0], order=2)])

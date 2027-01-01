@@ -7,7 +7,7 @@ public sealed class JobDashboardTests
 {
     static readonly Guid Job = Guid.NewGuid(), Boot = Guid.NewGuid(), Stage = Guid.NewGuid();
     static readonly DateTimeOffset Now = DateTimeOffset.UnixEpoch;
-    static readonly DeviceSnapshot Running = new(Guid.NewGuid(), true, Now, Job, "Running",
+    static readonly DeviceSnapshot Running = new(Guid.NewGuid(), true, Now, Job, "running",
         new(Boot, 4, Now, "running", Job, Stage, 31, 0, 2, "holding"),
         new(Boot, 3, Now, Job, Stage, 18.5m, 17m, 19m, 0.25m, 0m, 0),
         new(Job, "Amber", "Primary", 1, 90, 19m, new(Guid.NewGuid(), "startJob", "accepted", Now, null)));
@@ -44,6 +44,33 @@ public sealed class JobDashboardTests
     }
 
     [Fact]
+    public void FreshStateDoesNotReviveStaleReadingsOrFaults()
+    {
+        var view = View(Running with { Latest = Running.Latest! with
+            { SampledUtc = Now.AddSeconds(-30), FaultFlags = 8 } });
+        Assert.True(view.Pause);
+        Assert.DoesNotContain("18.5", view.Temperatures);
+        Assert.Contains("Awaiting", view.Outputs);
+    }
+
+    [Theory]
+    [InlineData("pausePending", "pauseJob", "expired", "running", true, false)]
+    [InlineData("resumePending", "resumeJob", "rejected", "paused", false, true)]
+    [InlineData("pausePending", "resumeJob", "expired", "running", false, false)]
+    [InlineData("pausePending", "pauseJob", "accepted", "running", false, false)]
+    public void OnlyMatchingFailedRequestsCanRetry(string intent, string type, string status,
+        string state, bool pause, bool resume)
+    {
+        var snapshot = Running with { RequestedState = intent, Report = Running.Report! with { Status = state },
+            Run = Running.Run! with { Command = new(Guid.NewGuid(), type, status, Now, null) } };
+        var view = View(snapshot);
+        Assert.Equal(pause, view.Pause);
+        Assert.Equal(resume, view.Resume);
+        var fault = View(snapshot with { Report = snapshot.Report! with { FaultFlags = 1 } });
+        Assert.False(fault.Pause || fault.Resume);
+    }
+
+    [Fact]
     public void StageAndControlsFollowActualProgress()
     {
         var view = View(Running);
@@ -62,13 +89,13 @@ public sealed class JobDashboardTests
     [Fact]
     public void OfflineCancelRemainsUnconfirmedEvenAfterAcknowledgement()
     {
-        var offline = Running with { Online = false, Report = null, RequestedState = "CancelPending",
+        var offline = Running with { Online = false, Report = null, RequestedState = "cancelPending",
             Run = Running.Run! with { Command = new(Guid.NewGuid(), "cancelJob", "accepted", Now, null) } };
         var view = View(offline);
         Assert.Contains("Cancellation unconfirmed", view.State);
         Assert.False(view.Cancel || view.Resume || view.Pause);
         Assert.DoesNotContain("25", view.Outputs);
-        Assert.True(View(offline with { RequestedState = "DispatchUncertain" }).Cancel);
+        Assert.True(View(offline with { RequestedState = "dispatchUncertain" }).Cancel);
         Assert.False(View(offline with { ActiveJobId = null }).Cancel);
     }
 

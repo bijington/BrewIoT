@@ -47,15 +47,17 @@ public sealed record JobDashboard(string State, string Batch, string Stage, stri
         var report = snapshot?.Online == true ? snapshot.Report : null;
         var run = snapshot?.Run;
         var sample = snapshot?.Latest;
-        var live = report != null && report.JobId == active && active.HasValue && report.FaultFlags == 0 &&
-            snapshot?.RequestedState == "Running";
+        var command = run?.Command;
+        var retry = command?.Status is "expired" or "rejected";
+        var intent = snapshot?.RequestedState;
+        var live = snapshot?.Online == true && report != null && report.JobId == active && active.HasValue && report.FaultFlags == 0;
         var stage = run?.DurationSeconds is long duration && report != null
             ? $"Stage {run.Order} · {run.Stage} · {StageInput.Duration(Math.Max(0, duration - report.AccumulatedHoldSeconds))} hold remaining" : "";
-        var command = run?.Command;
         var receipt = command == null ? "" : $"{command.Type} · {command.Status}" +
             (command.AcknowledgedUtc is { } stamp ? $" · ACK {stamp:u}" : " · No device ACK") +
             (command.RejectionReason == null ? "" : $" · {command.RejectionReason}");
-        var current = sample != null && report != null && (!active.HasValue || report.JobId == active) &&
+        var current = sample != null && report != null && snapshot?.Online == true &&
+            report.Timestamp - sample.SampledUtc < TimeSpan.FromSeconds(30) && (!active.HasValue || report.JobId == active) &&
             sample.BootId == report.BootId &&
             sample.JobId == report.JobId && sample.StageId == report.StageId;
         var temperatures = $"Target {Temperature(run?.TargetC ?? (current ? sample?.TargetC : null))} · " +
@@ -71,8 +73,11 @@ public sealed record JobDashboard(string State, string Batch, string Stage, stri
         if (report?.StagePhase != null) state = report.Status + " · " + state;
         if (active != null && report?.JobId != active) state += " · Job execution unconfirmed";
         return new(state, run?.Batch ?? "", stage, temperatures, outputs, receipt, active,
-            live && report?.Status == "running", live && report?.Status == "paused",
-            active.HasValue && (snapshot!.RequestedState != "CancelPending" || command?.Status is "expired" or "rejected"));
+            live && report?.Status == "running" &&
+                (intent == "running" || retry && intent == "pausePending" && command?.Type == "pauseJob"),
+            live && report?.Status == "paused" &&
+                (intent == "running" || retry && intent == "resumePending" && command?.Type == "resumeJob"),
+            active.HasValue && (intent != "cancelPending" || retry));
     }
 
     public static Task ControlAsync(OperatorClient api, Guid job, string action, CancellationToken ct) => action switch
