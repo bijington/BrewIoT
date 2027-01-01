@@ -101,11 +101,19 @@ def devices():
         return page("/Devices?handler=" + action, fields)
 
     listing = submit("Register", Name="Vessel", Platform="Pi", FirmwareVersion="1", ProtocolVersion=1)
-    row = next(form for form in listing.split("</form>") if 'value="Vessel"' in form)
-    device = re.search(r'name="id" value="([^"]+)"', row)[1]
-    version = re.search(r'name="Version" value="(\d+)"', row)[1]
-    assert "Tank" in submit("Rename", id=device, Version=version, Name="Tank")
-    assert "Conflict" in submit("Archive", id=device, Version=version)
+    def identity(html, name):
+        row = next(form for form in html.split("</form>") if f'value="{name}"' in form)
+        return dict(id=re.search(r'name="id" value="([^"]+)"', row)[1],
+                    Version=re.search(r'name="Version" value="(\d+)"', row)[1])
+
+    original = identity(listing, "Vessel")
+    renamed = submit("Rename", **original, Name="Tank")
+    current = identity(renamed, "Tank")
+    assert original["id"] == current["id"] and original["Version"] != current["Version"]
+    assert "Conflict" in submit("Archive", **original)
+    assert identity(page("/Devices"), "Tank") == current
+    remaining = submit("Archive", **current)
+    assert "Test vessel" in remaining and current["id"] not in remaining
 
 
 def recipes():
