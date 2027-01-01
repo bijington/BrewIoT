@@ -2,8 +2,10 @@ using BrewIoT.Shared.Models.V1;
 
 namespace BrewIoT.Client.Recipes.Pages;
 
-public sealed class RecipePage : RecipeScreen
+public sealed class RecipePage : OperatorPage
 {
+    protected override string Describe(Exception error) => RecipeEditor.Error(error);
+
     VersionDto? version;
     RecipeEditor editor;
     DeviceDto[] controllers = [];

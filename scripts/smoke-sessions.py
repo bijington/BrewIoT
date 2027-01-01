@@ -95,18 +95,36 @@ class EditorFields(HTMLParser):
             self.active = False
 
 
+def shared_test(test):
+    child = dict(environment, BREWIOT_EDITOR_API=api, BREWIOT_EDITOR_TOKEN=operator)
+    subprocess.run(["dotnet", "test", str(root / "tests/BrewIoT.Contracts.Tests"), "--no-build",
+                    "--filter", "FullyQualifiedName~" + test], env=child, check=True, timeout=60)
+
+
 def devices():
     def submit(action, **fields):
         fields["__RequestVerificationToken"] = csrf(page("/Devices"))
         return page("/Devices?handler=" + action, fields)
 
-    listing = submit("Register", Name="Vessel", Platform="Pi", FirmwareVersion="1", ProtocolVersion=1)
     def identity(html, name):
         row = next(form for form in html.split("</form>") if f'value="{name}"' in form)
         return dict(id=re.search(r'name="id" value="([^"]+)"', row)[1],
                     Version=re.search(r'name="Version" value="(\d+)"', row)[1])
 
+    listing = submit("Register", Name="Vessel", Platform="Pi", FirmwareVersion="1", ProtocolVersion=1)
     original = identity(listing, "Vessel")
+    settings = "/Devices/Settings/" + original["id"]
+    initial = page(settings)
+    assert "Offline" in initial and "Confirm the default Pause" in initial
+    fields = dict(token=re.search(r'name="token" value="([^"]+)"', initial)[1],
+                  mode="continue", timeout=30, __RequestVerificationToken=csrf(initial))
+    assert "explicitly choose no limit" in page(settings, fields)
+    pending = page(settings, dict(fields, maximum=900))
+    assert "Requested v2" in pending and "Pending until" in pending and "Acknowledged never" in pending
+    assert "Conflict" in page(settings, dict(fields, maximum=900))
+    shared_test("SharedPolicyExchangesSettingsWithRazor")
+    refreshed = page(settings)
+    assert "Requested v3" in refreshed and 'value="45"' in refreshed and 'value="pause" selected' in refreshed
     renamed = submit("Rename", **original, Name="Tank")
     current = identity(renamed, "Tank")
     assert original["id"] == current["id"] and original["Version"] != current["Version"]
@@ -131,10 +149,7 @@ def recipes():
     saved = edit(added, "save")
     assert "Draft saved" in saved and "10d planned" in saved
     stale = fields(saved)
-    child = dict(environment, BREWIOT_EDITOR_API=api, BREWIOT_EDITOR_TOKEN=operator)
-    subprocess.run(["dotnet", "test", str(root / "tests/BrewIoT.Contracts.Tests"), "--no-build",
-                    "--filter", "FullyQualifiedName~SharedEditorExchangesDraftsWithRazor"],
-                   env=child, check=True, timeout=60)
+    shared_test("SharedEditorExchangesDraftsWithRazor")
     assert "changed or is locked" in edit(stale, "save")
     fresh = fields(page("/Recipes?id=" + stale["Id"]))
     assert fresh["Editor.Stages[0].Target"] == "12.345"

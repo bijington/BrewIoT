@@ -7,7 +7,14 @@ M5 starts from M4 commit `bd4c3b0`. Both clients use [OperatorConnection](../sha
 1. Configure distinct, randomly generated reader and operator tokens in protected configuration. Under Aspire use AppHost secrets `Parameters:monitor-reader` and `Parameters:job-operator`. For standalone API hosting use `Authentication__ReaderToken` and `Authentication__OperatorToken`. Use 32 random bytes encoded as hexadecimal per token. Keep the dashboard separate and private.
 2. Run the HTTPS profile of the [development stack](ASPIRE.md). Aspire supplies the HTTPS API origin to the website. For standalone web hosting set `Operator__Api` to an HTTPS origin such as `https://brew.local:7207`. The hostname must match a trusted certificate. Configure HTTPS on the website too. The diagnostic HTTP launch profile cannot serve authenticated pages.
 3. Open the HTTPS website and enter a token. On MAUI enter the reachable API origin and token together. A physical phone needs a LAN hostname and trust chain valid on the phone. Localhost on the phone points to the phone itself.
-4. Select a controller to see its current status. Reader and Operator can monitor. The recipe editor and web device management require Operator. MAUI lists controllers on Status. The controller picker loads the first 100 devices. The disposable recipe preview is still separate.
+4. Select a controller to see its current status. Reader and Operator can monitor. Recipes and Devices require Operator. MAUI also lists controllers on Status. The controller picker loads the first 100 devices. The disposable recipe preview is still separate.
+
+## Register a controller and set offline behaviour
+
+1. Open **Devices** as an operator. Register a name, platform, firmware and protocol version. Use protocol 1 for the current controller. Select the device to view its UUID. Install that identity and broker credentials locally through the [controller provisioning process](MQTT.md). Registration alone cannot establish a trusted connection.
+2. Check last contact and the last reported heating, cooling and temperature limits. Capability reports can outlive a connection. Refresh to check current state.
+3. Confirm the initial Pause setting or choose Continue. Enter the loss threshold in seconds (15–86400). Pause freezes progress with outputs safe until explicit resume. Continue keeps local control within safety limits. Enter a maximum offline duration from the threshold through 2592000 seconds, or deliberately select no limit. Restart always requires recovery.
+4. Request the policy and refresh to compare the requested, acknowledged and currently reported revisions. Offline requests wait for a fresh idle controller. A confirmed revision requires both a durable acknowledgement and a matching fresh report. Resolve active work before editing. If a request expires or is rejected, review settings and request a new revision.
 
 ## Session behaviour
 

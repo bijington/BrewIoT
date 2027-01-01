@@ -6,6 +6,7 @@ public partial class AppShell : Shell
 	{
 		InitializeComponent();
 		Live.Content = new StatusPage(session);
-		RecipesTab.IsVisible = session.CanOperate;
+		Devices.IsVisible = RecipesTab.IsVisible = session.CanOperate;
+		if (session.CanOperate) Devices.Content = new DevicesPage(session.Connection!.Client);
 	}
 }

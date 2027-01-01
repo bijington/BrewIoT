@@ -70,15 +70,6 @@ public sealed class RecipeEditorTests
         Assert.Throws<ArgumentException>(() => draft.Change("add"));
     }
 
-    sealed class SessionFactAttribute : FactAttribute
-    {
-        public SessionFactAttribute()
-        {
-            if (Environment.GetEnvironmentVariable("BREWIOT_EDITOR_API") == null)
-                Skip = "Run through scripts/smoke-sessions.py.";
-        }
-    }
-
     [SessionFact]
     public async Task SharedEditorExchangesDraftsWithRazor()
     {

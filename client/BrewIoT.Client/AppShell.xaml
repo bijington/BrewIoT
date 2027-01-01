@@ -9,6 +9,7 @@
 
     <TabBar>
         <ShellContent x:Name="Live" Title="Status" />
+        <ShellContent x:Name="Devices" Title="Devices" Icon="devices.png" />
         <Tab x:Name="RecipesTab"
             Title="Recipes"
             Icon="recipes.png">

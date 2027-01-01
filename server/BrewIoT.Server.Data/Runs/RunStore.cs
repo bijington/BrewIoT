@@ -60,6 +60,8 @@ public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvide
         await using var db = await factory.CreateDbContextAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await LockIdleDevice(db, deviceId, ct);
+        if (!await db.Set<Controller>().AnyAsync(d => d.Id == deviceId && d.ProtocolVersion == 1, ct))
+            throw new ArgumentException("Policy configuration requires protocol 1.");
         var previous = await Latest(db, deviceId, ct);
         if (previous.ConcurrencyToken != token) throw new DbUpdateConcurrencyException("Stale policy.");
         var policy = new DevicePolicy(Guid.NewGuid(), deviceId, checked(previous.RevisionNumber + 1),
@@ -146,15 +148,18 @@ public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvide
 
     static string Code<T>(T value) where T : struct, Enum => JsonNamingPolicy.CamelCase.ConvertName(value.ToString());
 
-    // Records intent only. Fresh device state and capability checks belong to the caller.
-    static Wire.Capabilities ReadCapabilities(Controller device)
+    static Wire.Capabilities ReadCapabilities(Controller device) =>
+        ReportedCapabilities(device) ?? throw new ControllerUnavailableException();
+
+    public static Wire.Capabilities? ReportedCapabilities(Controller device)
     {
+        if (device.CapabilitiesJson == "{}") return null;
         try
         {
             return (Wire.Capabilities)Wire.MqttWire.ReadReport(Wire.Channel.Capabilities,
                 Wire.Topics.For(device.Id, Wire.Channel.Capabilities), 1, false, Encoding.UTF8.GetBytes(device.CapabilitiesJson));
         }
-        catch (JsonException) { throw new ControllerUnavailableException(); }
+        catch (JsonException) { return null; }
     }
 
     public async Task CheckProfileAsync(Guid id, FermentationProfile profile, CancellationToken ct)

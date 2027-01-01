@@ -98,6 +98,12 @@ def verify(base, operator, reader):
     call("DELETE", devices + "?version=1", status=204)
     assert not call("GET", "devices") and not call("GET", "batches")
 
+    unsupported = call("POST", "devices", dict(name="Future", platform="Pi", firmwareVersion="1", protocolVersion=2), 201)
+    path = "devices/" + unsupported["id"] + "/policy"
+    initial = call("GET", path)
+    call("PUT", path, dict(setting, **token_of(initial)), 422)
+    assert call("GET", path) == initial
+
     step_id, hop_id = str(uuid.uuid4()), str(uuid.uuid4())
     linked = dict(name="Amber", targetOriginalGravity=1.05321, batchVolumeMl=20000,
                   profile=dict(name="Ale", steps=[dict(step, id=step_id)]),

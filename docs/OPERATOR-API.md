@@ -27,9 +27,9 @@ Both roles can read. Writes require Operator. Lists take offset (default 0), lim
 | POST /versions/{id}/archive | Archive the parent using its latest revision |
 | GET, POST /batches | Filter by recipeVersionId or create against a published version |
 | GET, PUT, DELETE /batches/{id} | Read, edit basic metadata or archive |
-| GET, POST /devices | List or register a controller with unconfirmed Pause policy |
+| GET, POST /devices | List or register a controller with unconfirmed Pause policy. The nullable capabilities field contains the last validated platform, firmware, heat/cool flags and temperature bounds. |
 | GET, PUT, DELETE /devices/{id} | Read, rename or archive |
-| GET, PUT /devices/{id}/policy | Latest request and last acknowledged revision, or request a new revision. Applied state requires a fresh controller report. |
+| GET, PUT /devices/{id}/policy | Latest request and last acknowledged revision, or request a new revision. The nullable commandStatus describes delivery of the latest request. Compare lastAcknowledgedRevision with the fresh snapshot report policyRevision. Offline reports are unknown. Protocol 1 is required for changes. |
 | POST /jobs | Submit deviceId and batchId. Returns 202, a job DTO and its Location. |
 | GET /jobs/{id} | Read requested and reported state, ordered stages, latest command decision and UTC timestamps. |
 | POST /jobs/{id}/pause or /resume | Request a transition for the live running or paused job. |

@@ -101,6 +101,9 @@ public partial class RecipeTests
         Assert.Null((await db.Set<DevicePolicy>().SingleAsync(p => p.Id == next.Id)).AcknowledgedUtc);
         await Receive(Idle(6) with { PolicyRevision = 2 });
         Assert.Equal(3, Assert.IsType<ConfigurePolicyCommand>(sent[2]).RevisionNumber);
+        await Receive(ack with { CommandId = next.Id, Accepted = false, ReasonCode = "unsupported", StateSequence = 6 });
+        Assert.Equal(CommandStatus.Rejected, (await db.Set<OutboxCommand>().SingleAsync(c => c.CommandId == next.Id)).Status);
+        Assert.Null((await db.Set<DevicePolicy>().AsNoTracking().SingleAsync(p => p.Id == next.Id)).AcknowledgedUtc);
     }
 
     [Fact]

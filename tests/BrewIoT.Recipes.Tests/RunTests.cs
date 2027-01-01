@@ -76,6 +76,8 @@ public partial class RecipeTests
         Assert.Equal(RequestedState.DispatchPending, winner.RequestedState);
         var lease = await db.Set<ActiveDeviceJob>().SingleAsync();
         Assert.Equal(winner.Id, lease.JobId);
+        await Assert.ThrowsAsync<ControllerUnavailableException>(() =>
+            store.RequestPolicyAsync(device.Id, next.ConcurrencyToken, LossMode.Pause, 30, null));
         var command = await db.Set<OutboxCommand>().SingleAsync();
         Assert.Equal(winner.ExecutionSnapshotJson, command.PayloadJson);
         var wire = StartJobWire.Decode(Encoding.UTF8.GetBytes(command.PayloadJson));

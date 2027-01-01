@@ -1,16 +1,19 @@
 @page
 @model BrewIoT.Server.Web.Pages.Devices.IndexModel
 <h1>Devices</h1>
+<p>Register the controller, then open its settings to copy its ID and confirm the offline policy. Install broker credentials locally on the controller.</p>
 <div asp-validation-summary="All" class="text-danger"></div>
 <form method="post" asp-page-handler="Register">
     <label>Name <input name="Name" required /></label>
-    <label>Platform <input name="Platform" required /></label>
+    <label>Platform <select name="Platform"><option>RaspberryPi</option><option>Simulator</option><option>Meadow</option></select></label>
     <label>Firmware <input name="FirmwareVersion" required /></label>
-    <label>Protocol <input type="number" name="ProtocolVersion" min="1" required /></label>
+    <label>Protocol <input type="number" name="ProtocolVersion" min="1" value="1" required /></label>
     <button class="btn btn-primary">Register</button>
 </form>
 @foreach (var item in Model.Items)
 {
+    <section class="border rounded p-3 my-3">
+    <h2 class="h5"><a asp-page="Settings" asp-route-id="@item.Id">@item.Name · Device settings</a></h2>
     <form method="post" class="mt-3">
         <input type="hidden" name="id" value="@item.Id" />
         <input type="hidden" name="Version" value="@item.Version" />
@@ -19,6 +22,7 @@
         <button asp-page-handler="Rename" class="btn btn-secondary">Rename</button>
         <button asp-page-handler="Archive" class="btn btn-outline-danger">Archive</button>
     </form>
+    </section>
 }
 @if (Model.Offset > 0)
 {

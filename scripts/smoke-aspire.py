@@ -283,6 +283,10 @@ def check_stack(folder):
                                       s["report"]["policyRevision"] == 2)
         policy = json.loads(simulator.request(f"devices/{simulator.device}/policy"))
         assert policy["revisionNumber"] == policy["lastAcknowledgedRevision"] == snapshot["report"]["policyRevision"]
+        assert policy["commandStatus"] == "accepted"
+        details = json.loads(simulator.request(f"devices/{simulator.device}"))
+        assert details["capabilities"]["platform"] == "Simulator"
+        assert details["capabilities"]["minimumC"] < details["capabilities"]["maximumC"]
         assert policy["acknowledgedUtc"] and policy["lossMode"] == "continue"
         assert snapshot["report"]["status"] == "idle" and abs(snapshot["latest"]["liquidC"] - 19) < 0.1
         assert snapshot["latest"]["bootId"] == snapshot["report"]["bootId"]

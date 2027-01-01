@@ -86,8 +86,13 @@ internal static partial class OperatorApi
     static string Label(string text) => text.Length is > 0 and <= 200 && text == text.Trim()
         ? text : throw new ArgumentException("Use a trimmed label of 1–200 characters.");
 
-    static DeviceDto DeviceView(Controller d) =>
-        new(d.Id, d.Name, d.Platform, d.FirmwareVersion, d.ProtocolVersion, d.LastSeenUtc, d.ArchivedUtc, d.Version);
+    static DeviceDto DeviceView(Controller d)
+    {
+        var caps = RunStore.ReportedCapabilities(d);
+        return new(d.Id, d.Name, d.Platform, d.FirmwareVersion, d.ProtocolVersion, d.LastSeenUtc, d.ArchivedUtc,
+            d.Version, caps == null ? null : new(caps.CanHeat, caps.CanCool, caps.MinimumC, caps.MaximumC,
+                caps.Platform, caps.FirmwareVersion));
+    }
 
     static BatchDto BatchView(BrewBatch b) =>
         new(b.Id, b.RecipeVersionId, b.BatchName, b.BatchNumber, b.Notes, Code(b.Status), b.CreatedUtc, b.Version);
@@ -99,8 +104,12 @@ internal static partial class OperatorApi
             ?? throw new KeyNotFoundException();
         var acknowledged = await policies.Where(p => p.AcknowledgedUtc != null && p.RevisionNumber <= latest.RevisionNumber)
             .OrderByDescending(p => p.RevisionNumber).FirstOrDefaultAsync(ct);
+        var status = await db.Set<OutboxCommand>()
+            .Where(c => c.CommandId == latest.Id && c.DeviceId == id && c.Type == "configurePolicy")
+            .Select(c => (CommandStatus?)c.Status).SingleOrDefaultAsync(ct);
         return new(id, latest.RevisionNumber, Code(latest.LossMode), latest.LossTimeoutSeconds,
-            latest.ContinueMaxOfflineSeconds, acknowledged?.RevisionNumber, acknowledged?.AcknowledgedUtc, latest.ConcurrencyToken);
+            latest.ContinueMaxOfflineSeconds, acknowledged?.RevisionNumber, acknowledged?.AcknowledgedUtc, latest.ConcurrencyToken,
+            status.HasValue ? Code(status.Value) : null);
     }
 
     static async Task<JobDto> JobView(Guid id, BrewContext db, CancellationToken ct)

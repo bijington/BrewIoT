@@ -23,10 +23,13 @@ public sealed record DeviceAvailabilityDto(Guid DeviceId, bool Online, DateTimeO
 public sealed record DeviceCreate(string Name, string Platform, string FirmwareVersion, int ProtocolVersion);
 public sealed record DeviceEdit(long Version, string Name);
 public sealed record DeviceDto(Guid Id, string Name, string Platform, string FirmwareVersion, int ProtocolVersion,
-    DateTimeOffset? LastSeenUtc, DateTimeOffset? ArchivedUtc, long Version);
+    DateTimeOffset? LastSeenUtc, DateTimeOffset? ArchivedUtc, long Version, CapabilityDto? Capabilities);
+public sealed record CapabilityDto(bool CanHeat, bool CanCool, decimal MinimumC, decimal MaximumC,
+    string Platform, string FirmwareVersion);
 public sealed record PolicyEdit(Guid ConcurrencyToken, string LossMode, long LossTimeoutSeconds, long? ContinueMaxOfflineSeconds);
 public sealed record PolicyDto(Guid DeviceId, int RevisionNumber, string LossMode, long LossTimeoutSeconds,
-    long? ContinueMaxOfflineSeconds, int? LastAcknowledgedRevision, DateTimeOffset? AcknowledgedUtc, Guid ConcurrencyToken);
+    long? ContinueMaxOfflineSeconds, int? LastAcknowledgedRevision, DateTimeOffset? AcknowledgedUtc, Guid ConcurrencyToken,
+    string? CommandStatus);
 public sealed record JobDto(Guid Id, Guid BatchId, Guid RecipeVersionId, Guid DeviceId, int PolicyRevision,
     string RequestedState, string? ReportedState, DateTimeOffset CreatedUtc, DateTimeOffset? AcceptedUtc,
     DateTimeOffset? StartedUtc, DateTimeOffset? FinishedUtc, string? TerminalReason,
