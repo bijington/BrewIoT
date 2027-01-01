@@ -59,6 +59,7 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
+      - run: dotnet test tests/BrewIoT.Device.Pi.Tests
       - run: dotnet build device/BrewIoT.Device.Pi -r linux-arm64
 
   maui:

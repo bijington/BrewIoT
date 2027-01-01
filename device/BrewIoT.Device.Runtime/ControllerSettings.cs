@@ -41,13 +41,13 @@ public sealed record ControllerSettings(Max31865Settings Sensor, OutputSettings 
 public sealed record SafetySettings(double MinimumC, double MaximumC, int SampleLifetimeSeconds, int WatchdogTimeoutSeconds);
 
 public sealed record Max31865Settings(string Probe, int WireCount, double ReferenceResistanceOhms,
-    int SpiBus, int ChipSelect, double CalibrationOffsetC)
+    int SpiBus, int ChipSelect, int FilterHz, double CalibrationOffsetC)
 {
     public void Validate()
     {
         if (Probe is not ("Pt100" or "Pt1000") || WireCount is not (2 or 3 or 4) ||
             !double.IsFinite(ReferenceResistanceOhms) || ReferenceResistanceOhms <= 0 ||
-            SpiBus < 0 || ChipSelect < 0 || !double.IsFinite(CalibrationOffsetC))
+            FilterHz is not (50 or 60) || SpiBus < 0 || ChipSelect < 0 || !double.IsFinite(CalibrationOffsetC))
             throw new ArgumentException("Invalid MAX31865 configuration.");
     }
 }

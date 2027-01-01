@@ -84,7 +84,7 @@ public sealed class DirectionalRegulatorTests
             File.WriteAllText(path, $$"""
                 {
                     "Sensor": { "Probe": "Pt1000", "WireCount": {{wires}}, "ReferenceResistanceOhms": 4300,
-                                "SpiBus": 0, "ChipSelect": 1, "CalibrationOffsetC": -0.1 },
+                                "SpiBus": 0, "ChipSelect": 1, "FilterHz": 60, "CalibrationOffsetC": -0.1 },
                     "Heating": { "Mode": "Disabled" },
                     "Cooling": { "Mode": "OnOff", "Compressor": true, "DifferentialC": 1 },
                     "Safety": { "MinimumC": 1, "MaximumC": 28, "SampleLifetimeSeconds": 12, "WatchdogTimeoutSeconds": 15 },
@@ -114,7 +114,7 @@ public sealed class DirectionalRegulatorTests
     [InlineData(0, 20, 10, -1)]
     public void RejectsInvalidSafetySettings(double minimum, double maximum, int lifetime, int watchdog)
     {
-        var settings = new ControllerSettings(new("Pt100", 3, 430, 0, 0, 0), new(), new(), 0, 0,
+        var settings = new ControllerSettings(new("Pt100", 3, 430, 0, 0, 50, 0), new(), new(), 0, 0,
             new(minimum, maximum, lifetime, watchdog));
         Assert.Throws<ArgumentException>(() => settings.CreateLimits());
     }

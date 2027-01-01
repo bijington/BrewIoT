@@ -2,13 +2,26 @@
 
 **BIOT-026 is partial.** The owner has identified available equipment. Individual settings and load compatibility remain unverified. This plan authorises no wiring, powered checks or use of physical loads. Every pending value blocks approval of the corresponding gate. Record model and manual revision or other evidence alongside each answer. Keep device identifiers and secrets out of source control.
 
-The example temperature and timing limits exercise simulation only. All physical settings below remain pending. The Pi command now validates [deployment settings](REGULATION.md#deployment-settings) only. Confirm the chamber fan rating, driver and safe state separately. Identify any required heatsink fan, independent supply, failure detection and run-on time before choosing an adapter.
+The example temperature and timing limits exercise simulation only. All physical settings below remain pending. The Pi --check command validates [deployment settings](REGULATION.md#deployment-settings) offline. Confirm the chamber fan rating, driver and safe state separately. Identify any required heatsink fan, independent supply, failure detection and run-on time before choosing an adapter.
 
 ## What the software establishes
 
-At M5 commit `daa7c86b67ff7363b1a5fc8c30b5750489c91367` the [Pi controller](../device/BrewIoT.Device.Pi/Controllers/TemperatureController.cs) opens SPI bus 0, chip select 0 and selects three-wire mode. The PT100 constructor with a 430 Ω reference is commented out. There is no working measurement or output implementation. These clues establish neither the installed sensor nor its calibration.
+### Single probe diagnostic
 
-At that commit startup resolved an unregistered PiApplication. Its [loop](../device/BrewIoT.Device.Pi/PiApplication.cs) delays five seconds after work. This gives no timing guarantee. BIOT-027 must integrate the [local regulator](REGULATION.md) and verify scheduling independently of telemetry.
+BIOT-027 adds a standalone [MAX31865 diagnostic](../device/BrewIoT.Device.Pi/ProbeDiagnostic.cs) in place of the unused Pi loop. This does not start the regulator, broker or actuator drivers. The shared runtime still needs a scheduled sensor producer before physical control.
+
+Offline checks from the repository root:
+
+```sh
+dotnet test tests/BrewIoT.Device.Pi.Tests
+dotnet run --project device/BrewIoT.Device.Pi -- --check device/BrewIoT.Device.Pi/appsettings.example.json
+```
+
+The example is illustrative. Confirm the probe, wire count, board reference resistance, SPI bus and chip select, calibration, limits and required FilterHz (50 or 60) in a private settings file. Older files must add FilterHz. Both outputs must be Disabled.
+
+**For a reviewed, operator-approved sensor-only bench with physical loads isolated**, the command on the target is `dotnet BrewIoT.Device.Pi.dll --read-probe appsettings.json`. It writes configuration to the converter, requests one conversion, checks the result and exits. It never switches a heater, cooler or fan. The diagnostic checks configuration readback, conversion completion, the RTD fault bit and fault register against the [MAX31865 register definitions](https://www.analog.com/media/en/technical-documentation/data-sheets/MAX31865.pdf). It rejects expired samples and checks both raw and offset-corrected values against the configured open temperature interval.
+
+Success prints one calibrated °C value and exits 0. Invalid invocation exits 2. A rejected configuration, SPI error or failed measurement exits 1. Record the reading against an independent reference before relying on calibration. A successful conversion alone cannot establish the correct board or probe selection.
 
 Software baseline only, with no Pi execution or physical tests:
 
