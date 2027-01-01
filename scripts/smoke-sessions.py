@@ -204,7 +204,17 @@ def jobs(device):
         assert "Cross client" in page("/History")
         detail = "/History?jobId=" + job
         assert "cancelled" in page(detail)
+        # Cancellation can arrive before DispatchWorker drains the last queued samples.
+        # Require an unchanged export across a full one-second sweep before comparing clients.
         csv = page(detail + "&csv=true")
+        for _ in range(4):
+            time.sleep(1.1)
+            current = page(detail + "&csv=true")
+            if current == csv:
+                break
+            csv = current
+        else:
+            raise AssertionError("Cancelled job history did not settle")
         assert csv.startswith("job_id,stage_id,sampled_utc")
         assert page(detail + "&averages=true&csv=true").startswith("job_id,from_utc")
         shared_test("HistoryMatchesRazor", BREWIOT_HISTORY_JOB=job, BREWIOT_HISTORY_CSV=csv)
