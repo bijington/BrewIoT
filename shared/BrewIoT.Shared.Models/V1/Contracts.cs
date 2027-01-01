@@ -68,5 +68,7 @@ public sealed record SessionDto(bool CanOperate);
 [JsonSerializable(typeof(DeviceSnapshot))]
 [JsonSerializable(typeof(SampleDto[]))]
 [JsonSerializable(typeof(ReadingBucket[]))]
+[JsonSerializable(typeof(RunSummary[]))]
+[JsonSerializable(typeof(HistorySettings))]
 [JsonSerializable(typeof(EventDto[]))]
 public partial class OperatorJson : JsonSerializerContext;

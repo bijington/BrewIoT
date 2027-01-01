@@ -35,6 +35,11 @@ def verify(base, operator, reader):
     assert call("GET", "session") == {"canOperate": True}
     assert call("GET", "session", token=reader) == {"canOperate": False}
     call("GET", "session", status=401, token="wrong")
+    call("GET", "jobs", status=401, token=None)
+    call("GET", "history/settings", status=401, token=None)
+    assert not call("GET", "history/settings", token=reader).get("dashboardUrl")
+    call("GET", "jobs?limit=101", status=422)
+    call("GET", "jobs?offset=-1", status=422)
     call("GET", "recipes", status=401, token=None)
     call("GET", "devices", status=401, token="wrong")
     call("POST", "recipes", {"name": "Denied"}, 403, reader)

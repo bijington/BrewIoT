@@ -124,9 +124,24 @@ internal static partial class OperatorApi
         var job = await db.Set<ControllerJob>().FindAsync([id], ct) ?? throw new KeyNotFoundException();
         var stages = await db.Set<RunStage>().Where(s => s.JobId == id).OrderBy(s => s.Order).ToListAsync(ct);
         var command = await LatestCommand(db, id, ct);
+        var reason = job.TerminalReason;
+        if (reason == null && job.ReportedState is ReportedState.Faulted or ReportedState.Cancelled)
+        {
+            var type = Code(job.ReportedState.Value);
+            var json = await db.Set<JobEvent>().Where(e => e.JobId == id && e.EventType == type)
+                .OrderByDescending(e => e.OccurredUtc).Select(e => e.PayloadJson).FirstOrDefaultAsync(ct);
+            if (json != null)
+            {
+                using var payload = System.Text.Json.JsonDocument.Parse(json);
+                if (payload.RootElement.TryGetProperty("reasonCode", out var code)) reason = code.GetString();
+            }
+            if (reason == null && job.ReportedState == ReportedState.Cancelled &&
+                await db.Set<OutboxCommand>().AnyAsync(c => c.JobId == id && c.Type == "cancelJob" && c.Status == CommandStatus.Accepted, ct))
+                reason = "operatorCancellation";
+        }
         return new(job.Id, job.BatchId, job.RecipeVersionId, job.DeviceId, job.DevicePolicyRevision,
             Code(job.RequestedState), job.ReportedState is { } reported ? Code(reported) : null,
-            job.CreatedUtc, job.AcceptedUtc, job.StartedUtc, job.FinishedUtc, job.TerminalReason,
+            job.CreatedUtc, job.AcceptedUtc, job.StartedUtc, job.FinishedUtc, reason,
             stages.Select(s => new JobStageDto(s.Id, s.Order, s.SourceStepId, Code(s.Status),
                 s.StartedUtc, s.CompletedUtc, s.AccumulatedHoldSeconds)).ToArray(),
             command);

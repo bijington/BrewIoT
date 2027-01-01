@@ -1,0 +1,83 @@
+@page
+@using BrewIoT.Shared.Models.V1
+@using static BrewIoT.Shared.Models.V1.RunHistory
+@model HistoryModel
+@{ ViewData["Title"] = "History"; }
+@if (Model.Error != null)
+{
+    <p role="alert">@Model.Error</p>
+    <a asp-page="/History">Back to history</a>
+}
+else if (Model.Run is { } run)
+{
+    <a asp-page="/History" asp-route-offset="@Model.Offset">← All runs</a>
+    <h1 class="mt-3 text-break">@run.Title</h1>
+    <p>@run.Outcome · @Stamp(run.Job.CreatedUtc)</p>
+    <div class="d-flex gap-3 flex-wrap align-items-center mb-3">
+        @if (Model.Day > 0) { <a href="@Model.Link(day: Model.Day - 1, samples: 0)">Previous day</a> }
+        <strong>Day @(Model.Day + 1)</strong>
+        @if (run.MoreDays) { <a href="@Model.Link(day: Model.Day + 1, samples: 0)">Next day</a> }
+        <a href="@Model.Link(averages: !Model.Averages, samples: 0)">@(Model.Averages ? "Show readings" : "Show 5-minute means")</a>
+        <a class="btn btn-outline-primary" href="@Model.Link(csv: true)">Export this view as CSV</a>
+    </div>
+    <section class="border rounded p-3 mb-4">
+        <h2 class="h5">@(Model.Averages ? "5-minute means" : $"Readings · page {Model.Samples / 100 + 1}")</h2>
+        <p><strong style="color:#00766c">● Liquid</strong> &nbsp; <strong style="color:#a44707">● Target</strong> · °C · Dashed lines mark stage starts</p>
+        @if (run.Chart.Marks.Length == 0) { <p>No temperatures recorded in this window.</p> }
+        else
+        {
+            ChartMark? last = null;
+            <div>@run.Chart.High °C</div>
+            <svg viewBox="-4 -4 808 228" class="w-100 bg-light" role="img" aria-label="Liquid and target temperatures over time">
+                @foreach (var boundary in run.Boundaries)
+                {
+                    var position = (int)Math.Round(boundary * 800);
+                    <line x1="@position" y1="0" x2="@position" y2="220" stroke="#536574" stroke-dasharray="5 5" stroke-width="2" />
+                }
+                @foreach (var mark in run.Chart.Marks)
+                {
+                    var color = mark.Target ? "#a44707" : "#00766c";
+                    var x = (int)Math.Round(mark.X * 800);
+                    var y = (int)Math.Round(mark.Y * 220);
+                    if (mark.Connect && last != null)
+                    {
+                        <line x1="@Math.Round(last.X * 800)" y1="@Math.Round(last.Y * 220)" x2="@x" y2="@y" stroke="@color" stroke-width="3" />
+                    }
+                    <circle cx="@x" cy="@y" r="3" fill="@color" />
+                    last = mark;
+                }
+            </svg>
+            <div>@run.Chart.Low °C</div>
+        }
+        <div class="d-flex justify-content-between flex-wrap"><small>@Stamp(run.From)</small><small>@Stamp(run.To)</small></div>
+        @if (Model.Samples > 0) { <a href="@Model.Link(samples: Math.Max(0, Model.Samples - 100))">Previous readings</a> }
+        @if (run.MoreSamples) { <a href="@Model.Link(samples: Model.Samples + 100)">Next readings</a> }
+    </section>
+    <h2>Stages</h2>
+    @foreach (var stage in run.Stages) { <p>@stage</p> }
+    <h2>Events</h2>
+    @if (run.Timeline.Length == 0) { <p>No events on this page.</p> }
+    @foreach (var entry in run.Timeline) { <p>@entry</p> }
+    @if (Model.Events > 0) { <a href="@Model.Link(events: Math.Max(0, Model.Events - 25))">Earlier events</a> }
+    @if (run.MoreEvents) { <a href="@Model.Link(events: Model.Events + 25)">Later events</a> }
+}
+else if (Model.Settings is { } settings)
+{
+    <h1>Run history</h1>
+    <p>Readings are retained for @settings.RetentionDays days.</p>
+    @if (Dashboard(settings.DashboardUrl) is { } url && User.IsInRole("Operator"))
+    {
+        <a href="@url" target="_blank" rel="noopener noreferrer">Open Aspire diagnostics</a>
+    }
+    @if (Model.Runs.Length == 0) { <p>No runs on this page.</p> }
+    <div class="list-group my-3">
+        @foreach (var row in Model.Runs)
+        {
+            <a class="list-group-item list-group-item-action text-break" asp-page="/History" asp-route-jobId="@row.Id" asp-route-offset="@Model.Offset">
+                <strong>@row.Batch · @row.Device</strong><br />@Stamp(row.CreatedUtc) · @row.State
+            </a>
+        }
+    </div>
+    @if (Model.Offset > 0) { <a asp-route-offset="@Math.Max(0, Model.Offset - 25)">Newer runs</a> }
+    @if (Model.Runs.Length == 25) { <a asp-route-offset="@(Model.Offset + 25)">Older runs</a> }
+}

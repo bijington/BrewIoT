@@ -32,6 +32,16 @@ MAUI saves the validated HTTPS origin and token together in platform SecureStora
 
 The shared watcher reads a fresh snapshot before every SignalR subscription. The hub confirms unchanged status every ten seconds. A lost stream clears the live projection and retries with backoff up to 30 seconds. Authentication and certificate failures require intervention. The watcher never replays mutations. Unconfirmed starts and cancellations remain visible even if the device is offline.
 
+## Run history · BIOT-025
+
+Open **History** as a reader or operator. Choose a batch and controller to inspect the job outcome, stage boundaries and event reasons. The live dashboard continues to use SignalR. History is a snapshot of stored data and never contacts the device.
+
+Each day starts at the job creation time plus a multiple of 24 hours. Timestamps use UTC. Raw pages show up to 100 readings. Missing values break the corresponding line, as do gaps over 30 seconds. For a full day choose **Show 5-minute means**. Empty buckets leave gaps. Finished runs exclude readings after the reported finish, even when the device continues to report that job ID. Events page independently in groups of 25 and survive reading retention.
+
+**Export this view as CSV** downloads the current raw page or the selected day's means on the web and opens the share sheet on MAUI. Exports use invariant decimals, UTC timestamps and blank fields for missing values. On an active run the website reads the latest data at download time.
+
+To enable **Open Aspire diagnostics**, configure the API with \`Diagnostics__DashboardUrl\` set to the HTTPS origin of an independently authenticated dashboard, for example \`https://localhost:18888/\` for local development. Use a trusted address reachable by each client. Credentials, paths beyond the root, queries and fragments are rejected. Only operators receive the link. BrewIoT credentials are never forwarded.
+
 ## Verification
 
 Build `BrewIoT.Server.slnf`, then run `dotnet test tests/BrewIoT.Contracts.Tests`, `python3 scripts/smoke-sessions.py`, `python3 scripts/preview.py --test` and the API and Aspire smoke suites. The HTTPS test uses an existing trusted localhost development certificate on macOS and a disposable test certificate scoped to child processes on Linux. It checks both roles, rejected credentials and certificate, anti-forgery, logout and a stream through API restart.

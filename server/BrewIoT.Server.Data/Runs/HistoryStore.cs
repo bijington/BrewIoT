@@ -9,7 +9,7 @@ public sealed record ReadingSummary(DateTimeOffset Start, int Count, int LiquidC
 public sealed class HistoryStore(IDbContextFactory<BrewContext> factory)
 {
     public async Task<List<ReadingSummary>> SummarizeAsync(Guid device, DateTimeOffset from,
-        DateTimeOffset to, int minutes, CancellationToken ct)
+        DateTimeOffset to, int minutes, CancellationToken ct, Guid? jobId = null)
     {
         if (minutes is not (1 or 5 or 15 or 60 or 360 or 1440) || to <= from ||
             to - from > TimeSpan.FromDays(90) || to - from > TimeSpan.FromMinutes(minutes * 1000))
@@ -18,7 +18,7 @@ public sealed class HistoryStore(IDbContextFactory<BrewContext> factory)
         // Read only the indexed range. Never materialize the raw history or fill gaps with zeroes.
         const int maxSamples = 1_000_000;
         await using var db = await factory.CreateDbContextAsync(ct);
-        var query = db.Set<ControllerReading>().Where(r => r.DeviceId == device && r.SampledUtc >= from && r.SampledUtc < to)
+        var query = db.Set<ControllerReading>().Where(r => r.DeviceId == device && (jobId == null || r.JobId == jobId) && r.SampledUtc >= from && r.SampledUtc < to)
             .OrderBy(r => r.SampledUtc).Select(r => new { r.SampledUtc, r.LiquidC, r.TargetC, r.FaultFlags })
             .Take(maxSamples + 1);
         var buckets = new List<ReadingSummary>();

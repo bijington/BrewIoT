@@ -168,6 +168,13 @@ def jobs(device):
         else:
             submit("cancel", job=job)
         assert not wait_report("cancelled")["Cancel"]
+        assert "Cross client" in page("/History")
+        detail = "/History?jobId=" + job
+        assert "cancelled" in page(detail)
+        csv = page(detail + "&csv=true")
+        assert csv.startswith("job_id,stage_id,sampled_utc")
+        assert page(detail + "&averages=true&csv=true").startswith("job_id,from_utc")
+        shared_test("HistoryMatchesRazor", BREWIOT_HISTORY_JOB=job, BREWIOT_HISTORY_CSV=csv)
     print("Bidirectional Razor and native client job controls passed", flush=True)
 
 
@@ -259,7 +266,7 @@ with tempfile.TemporaryDirectory(prefix="brew-session-") as directory:
     browser = urllib.request.build_opener(urllib.request.HTTPSHandler(context=tls), urllib.request.HTTPCookieProcessor(jar))
     api, web = origin(), origin()
     operator, reader = secrets.token_hex(32), secrets.token_hex(32)
-    config = dict(Authentication__OperatorToken=operator, Authentication__ReaderToken=reader,
+    config = dict(Diagnostics__DashboardUrl="https://localhost:18888/", Authentication__OperatorToken=operator, Authentication__ReaderToken=reader,
                   ConnectionStrings__BrewDb="Data Source=" + str(folder / "data.db"))
     if sys.argv[1:2] == ["--jobs"]:
         database, mqtt, certs, simulator = sys.argv[2:]
@@ -277,10 +284,13 @@ with tempfile.TemporaryDirectory(prefix="brew-session-") as directory:
             with browser.open(req, timeout=15) as response:
                 device = json.load(response)["id"]
             assert "Sign in to BrewIoT" in page("/")
+            assert "Sign in to BrewIoT" in page("/History")
             page("/Workspace/Recipes", expected=404)
             page("/SignIn", {"token": reader}, 400)
             assert "rejected" in login(secrets.token_hex(32))
             home = login(reader)
+            history = page("/History")
+            assert "Run history" in history and "18888" not in history
             assert "Test vessel" in home and "Signed in as reader" in home
             assert "Check before start" not in home and "Cancel job" not in home
             assert "Sign in to BrewIoT" in page("/Recipes")
@@ -305,6 +315,7 @@ with tempfile.TemporaryDirectory(prefix="brew-session-") as directory:
                 page("/SignIn?handler=Logout", {"__RequestVerificationToken": csrf(home)})
                 assert "Sign in to BrewIoT" in page("/")
                 assert "Signed in as operator" in login(operator)
+                assert "https://localhost:18888/" in page("/History")
                 recipes()
                 dashboard = page("/")
                 assert "Check before start" in dashboard and "Cancel job" in dashboard

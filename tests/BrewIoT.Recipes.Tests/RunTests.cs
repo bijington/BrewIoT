@@ -155,6 +155,8 @@ public partial class RecipeTests
             }, null);
         var buckets = await history.SummarizeAsync(device.Id, start, start.AddMinutes(3), 1, default);
         Assert.Equal(2, buckets.Count);
+        Assert.Equal(buckets, await history.SummarizeAsync(device.Id, start, start.AddMinutes(3), 1, default, winner.Id));
+        Assert.Empty(await history.SummarizeAsync(device.Id, start, start.AddMinutes(3), 1, default, Guid.NewGuid()));
         Assert.Equal(new ReadingSummary(start, 3, 2, -0.123m, 0.5m, 1.123m, 20.001m, true), buckets[0]);
         Assert.Null(buckets[1].Mean);
         await Assert.ThrowsAsync<ArgumentException>(() =>

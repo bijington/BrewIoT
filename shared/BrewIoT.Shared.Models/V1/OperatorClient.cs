@@ -90,13 +90,21 @@ public sealed class OperatorClient(HttpClient http)
     static string Period(DateTimeOffset from, DateTimeOffset to) =>
         FormattableString.Invariant($"from={from.UtcDateTime:O}&to={to.UtcDateTime:O}");
 
+    static string JobFilter(Guid? jobId) => jobId.HasValue ? $"&jobId={jobId}" : "";
+
+    public Task<RunSummary[]> RunsAsync(int offset, CancellationToken ct) =>
+        Get($"jobs?offset={offset}&limit=25", Json.RunSummaryArray, ct);
+
+    public Task<HistorySettings> HistorySettingsAsync(CancellationToken ct) =>
+        Get("history/settings", Json.HistorySettings, ct);
+
     public Task<SampleDto[]> ReadingsAsync(Guid id, DateTimeOffset from, DateTimeOffset to,
-        int offset = 0, int limit = 25, CancellationToken ct = default) =>
-        Get($"devices/{id}/readings?{Period(from, to)}&offset={offset}&limit={limit}", Json.SampleDtoArray, ct);
+        int offset = 0, int limit = 25, Guid? jobId = null, CancellationToken ct = default) =>
+        Get($"devices/{id}/readings?{Period(from, to)}&offset={offset}&limit={limit}{JobFilter(jobId)}", Json.SampleDtoArray, ct);
 
     public Task<ReadingBucket[]> BucketsAsync(Guid id, DateTimeOffset from, DateTimeOffset to,
-        int minutes, CancellationToken ct = default) =>
-        Get($"devices/{id}/buckets?{Period(from, to)}&minutes={minutes}", Json.ReadingBucketArray, ct);
+        int minutes, Guid? jobId = null, CancellationToken ct = default) =>
+        Get($"devices/{id}/buckets?{Period(from, to)}&minutes={minutes}{JobFilter(jobId)}", Json.ReadingBucketArray, ct);
 
     public Task<EventDto[]> EventsAsync(Guid jobId, int offset = 0, int limit = 25, CancellationToken ct = default) =>
         Get($"jobs/{jobId}/events?offset={offset}&limit={limit}", Json.EventDtoArray, ct);
