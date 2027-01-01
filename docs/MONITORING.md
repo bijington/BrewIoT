@@ -16,16 +16,18 @@ Use [reader or operator credentials](OPERATOR-API.md) in the Authorization heade
 
 | GET path under /api/v1 | Behaviour |
 | --- | --- |
-| devices/{id}/snapshot | Presence, last seen, active lease, requested state, fresh device report and most recent historical sample |
+| jobs | Run ID, batch and controller names, creation time and state, newest first |
+| history/settings | Reading retention in days and optional operator-only Aspire origin |
+| devices/{id}/snapshot | Presence, last seen, active lease, requested state, fresh device report, most recent historical sample and run summary (batch, current stage, hold duration, target and latest command acknowledgement) |
 | devices/{id}/readings | UTC from inclusive and to exclusive, at most one day, ordered by sample time and ID |
 | devices/{id}/buckets | Same range semantics, minutes of 1, 5, 15, 60, 360 or 1440, at most 90 days, 1,000 buckets and one million input samples |
-| jobs/{id}/events | Event ID, device, job, boot, sequence, event type and timestamps, ordered by occurrence and ID |
+| jobs/{id}/events | Event ID, device, job, boot, sequence, stage ID, event type, reason code and timestamps, ordered by occurrence, sequence and ID |
 
 Snapshot requested states use lower camel case. Telemetry over five seconds ahead of server time is discarded before advancing the sequence.
 
-Readings and events accept offset and limit (default 25, maximum 100). Buckets start at from. Missing intervals are omitted. Each bucket includes sample and valid liquid counts, liquid minimum, mean and maximum, mean target and a fault indicator. Null readings do not contribute to averages. Both providers stream the indexed range into bounded accumulators.
+Readings and buckets accept an optional jobId to isolate one run on a controller. Jobs, readings and events accept offset and limit (default 25, maximum 100). Buckets start at from. Missing intervals are omitted. Each bucket includes sample and valid liquid counts, liquid minimum, mean and maximum, mean target and a fault indicator. Null readings do not contribute to averages. Both providers stream the indexed range into bounded accumulators.
 
-Connect SignalR to `/api/v1/live` and stream `Watch(deviceId)` using the constants in Monitoring. Each subscription begins with a DeviceSnapshot and checks for changes every two seconds. Intermediate transitions may coalesce. Use the event query for history. Reconnect by starting a new stream and replacing local state with the first item. An offline or stale report is null. Latest is timestamped history and may still be present. A heartbeat alone does not restore a stale report.
+Connect SignalR to `/api/v1/live` and stream `Watch(deviceId)` using the constants in Monitoring. Each subscription begins with a DeviceSnapshot and checks for changes every two seconds. Unchanged projections repeat every ten seconds so the [shared watcher](CLIENT-SESSIONS.md) can detect a stalled subscription. Intermediate transitions may coalesce. Use the event query for history. Reconnect by starting a new stream and replacing local state with the first item. An offline or stale report is null. Latest is timestamped history and may still be present. A heartbeat alone does not restore a stale report.
 
 Set `History__RetentionDays` to 1–3650 days, default 90. Once a minute the API deletes up to 512 expired readings per device using sample time. This leaves jobs, events and manual measurements intact. Reducing the period permanently removes older samples. Back up before changing it.
 

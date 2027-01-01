@@ -11,6 +11,8 @@ public sealed record VersionSummary(Guid Id, Guid RecipeId, int RevisionNumber, 
     string Name, Guid ConcurrencyToken, DateTimeOffset? ArchivedUtc);
 public sealed record RevisionRequest(Guid ConcurrencyToken);
 public sealed record MetadataEdit(Guid ConcurrencyToken, string Name, string? Description, string? Notes);
+public sealed record DraftEdit(Guid ConcurrencyToken, string Name, string? Description, string? Notes,
+    FermentationProfileDto Profile);
 public sealed record ProfileEdit(Guid ConcurrencyToken, FermentationProfileDto? Profile);
 public sealed record CopyRequest(Guid ConcurrencyToken, string Name);
 public sealed record BatchCreate(Guid RecipeVersionId, string BatchName, string? BatchNumber = null, string? Notes = null);
@@ -21,10 +23,13 @@ public sealed record DeviceAvailabilityDto(Guid DeviceId, bool Online, DateTimeO
 public sealed record DeviceCreate(string Name, string Platform, string FirmwareVersion, int ProtocolVersion);
 public sealed record DeviceEdit(long Version, string Name);
 public sealed record DeviceDto(Guid Id, string Name, string Platform, string FirmwareVersion, int ProtocolVersion,
-    DateTimeOffset? LastSeenUtc, DateTimeOffset? ArchivedUtc, long Version);
+    DateTimeOffset? LastSeenUtc, DateTimeOffset? ArchivedUtc, long Version, CapabilityDto? Capabilities);
+public sealed record CapabilityDto(bool CanHeat, bool CanCool, decimal MinimumC, decimal MaximumC,
+    string Platform, string FirmwareVersion);
 public sealed record PolicyEdit(Guid ConcurrencyToken, string LossMode, long LossTimeoutSeconds, long? ContinueMaxOfflineSeconds);
 public sealed record PolicyDto(Guid DeviceId, int RevisionNumber, string LossMode, long LossTimeoutSeconds,
-    long? ContinueMaxOfflineSeconds, int? LastAcknowledgedRevision, DateTimeOffset? AcknowledgedUtc, Guid ConcurrencyToken);
+    long? ContinueMaxOfflineSeconds, int? LastAcknowledgedRevision, DateTimeOffset? AcknowledgedUtc, Guid ConcurrencyToken,
+    string? CommandStatus);
 public sealed record JobDto(Guid Id, Guid BatchId, Guid RecipeVersionId, Guid DeviceId, int PolicyRevision,
     string RequestedState, string? ReportedState, DateTimeOffset CreatedUtc, DateTimeOffset? AcceptedUtc,
     DateTimeOffset? StartedUtc, DateTimeOffset? FinishedUtc, string? TerminalReason,
@@ -33,6 +38,7 @@ public sealed record JobStageDto(Guid Id, int Order, Guid SourceStepId, string S
     DateTimeOffset? StartedUtc, DateTimeOffset? CompletedUtc, long AccumulatedHoldSeconds);
 public sealed record JobCommandDto(Guid CommandId, string Type, string Status, DateTimeOffset? AcknowledgedUtc,
     string? RejectionReason);
+public sealed record SessionDto(bool CanOperate);
 
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     RespectNullableAnnotations = true, RespectRequiredConstructorParameters = true, AllowDuplicateProperties = false)]
@@ -42,6 +48,8 @@ public sealed record JobCommandDto(Guid CommandId, string Type, string Status, D
 [JsonSerializable(typeof(RevisionRequest))]
 [JsonSerializable(typeof(MetadataEdit))]
 [JsonSerializable(typeof(ProfileEdit))]
+[JsonSerializable(typeof(DraftEdit))]
+[JsonSerializable(typeof(FermentationProfileDto))]
 [JsonSerializable(typeof(CopyRequest))]
 [JsonSerializable(typeof(BatchCreate))]
 [JsonSerializable(typeof(BatchEdit))]
@@ -56,8 +64,11 @@ public sealed record JobCommandDto(Guid CommandId, string Type, string Status, D
 [JsonSerializable(typeof(PolicyDto))]
 [JsonSerializable(typeof(StartJobRequest))]
 [JsonSerializable(typeof(JobDto))]
+[JsonSerializable(typeof(SessionDto))]
 [JsonSerializable(typeof(DeviceSnapshot))]
 [JsonSerializable(typeof(SampleDto[]))]
 [JsonSerializable(typeof(ReadingBucket[]))]
+[JsonSerializable(typeof(RunSummary[]))]
+[JsonSerializable(typeof(HistorySettings))]
 [JsonSerializable(typeof(EventDto[]))]
 public partial class OperatorJson : JsonSerializerContext;

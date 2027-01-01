@@ -11,7 +11,9 @@ var broker = builder.AddContainer("mosquitto", "eclipse-mosquitto", "2.1.4")
     .WithArgs("mosquitto", "-c", "/run/brewiot/mosquitto.conf")
     .WithEndpoint(targetPort: 8883, scheme: "mqtts", name: "mqtts");
 
-var apiService = builder.AddDotnetProject("apiservice", "../BrewIoT.Server.ApiService/BrewIoT.Server.ApiService.csproj")
+var profile = builder.Configuration["DOTNET_LAUNCH_PROFILE"] == "http" ? "http" : "https";
+var apiService = builder.AddDotnetProject("apiservice", "../BrewIoT.Server.ApiService/BrewIoT.Server.ApiService.csproj",
+        options => options.LaunchProfileName = profile)
     .WithEnvironment("Database__Provider", provider)
     .WithEnvironment("Broker__Endpoint", broker.GetEndpoint("mqtts"))
     .WithEnvironment("Broker__Certificates", certificates.ClientDirectory)
@@ -45,11 +47,17 @@ else if (provider.Equals("Sqlite", StringComparison.OrdinalIgnoreCase))
 else
     throw new InvalidOperationException("Database:Provider must be Sqlite or Postgres.");
 
-builder.AddDotnetProject("webfrontend", "../BrewIoT.Server.Web/BrewIoT.Server.Web.csproj")
+var web = builder.AddDotnetProject("webfrontend", "../BrewIoT.Server.Web/BrewIoT.Server.Web.csproj",
+        options => options.LaunchProfileName = profile)
     .WithExternalHttpEndpoints()
     .WithReference(apiService)
     .WithEnvironment("Health__CheckApi", "true")
     .WithHttpHealthCheck("/health", endpointName: "http")
     .WaitFor(apiService);
+
+if (profile == "https")
+    web.WithEnvironment("Operator__Api", apiService.GetEndpoint("https"));
+else
+    apiService.WithEnvironment("Authentication__AllowLoopbackHttp", "true");
 
 await builder.Build().RunAsync();

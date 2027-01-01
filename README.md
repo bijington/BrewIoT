@@ -8,6 +8,8 @@ This repository covers an attempt to build a fully working home brew operation. 
 
 See [local Aspire setup](docs/ASPIRE.md) for the website, API, SQLite or PostgreSQL, mutual TLS Mosquitto broker, dashboard and recovery checks.
 
+See [client sign-in and live status](docs/CLIENT-SESSIONS.md) for HTTPS configuration, reader and operator access, and MAUI secure storage.
+
 ## Try the local recipe workspace
 
 From the checkout root with the pinned .NET SDK and Python 3, run
@@ -17,9 +19,11 @@ dotnet build BrewIoT.Server.slnf
 python3 scripts/preview.py
 ```
 
-Open the printed loopback URL. Select a sample recipe, edit a draft's hold times and temperatures, then publish or start a new revision. New recipes begin with one editable stage. The chart shows planned holds only. No controllers, broker or real brewing data are involved.
+Open the printed loopback URL. For the full editor, follow the recipe editor link or visit `/Workspace/Recipes` on the same port. Open a draft and choose **+ Add stage** below the last stage. Enter a target in °C and a hold such as `2d 12h`. Use **Update timeline** to preview and **Save draft** to persist changes. Publish the saved revision to create or select a linked batch.
 
-The script starts a development-only Razor page and a separate API with temporary SQLite data and an ephemeral operator token. It is a single-user demo for a trusted workstation. Anyone with access to the local page can edit the sample recipes. Stop with Ctrl+C to discard the workspace. Use `python3 scripts/preview.py --test` for the form and API smoke suite. Full operator authentication, history and native workflow parity remain M5 work.
+The original workspace also supports quick edits. Select a sample recipe, edit a draft's hold times and temperatures, then publish or start a new revision. New recipes begin with one editable stage. The chart shows planned holds only. No controllers, broker or real brewing data are involved.
+
+The script starts a development-only Razor page and a separate API with temporary SQLite data and an ephemeral operator token. It is a single-user demo for a trusted workstation. Anyone with access to the local page can edit the sample recipes. Stop with Ctrl+C to discard the workspace. Use `python3 scripts/preview.py --test` for the form and API smoke suite. For authenticated access see [client sessions](docs/CLIENT-SESSIONS.md).
 
 ## Structure
 

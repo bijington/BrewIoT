@@ -1,10 +1,61 @@
-﻿@page
+@page
 @model IndexModel
-@{
-    ViewData["Title"] = "Home page";
+@{ ViewData["Title"] = "Controller status"; }
+<h1>Controller status</h1>
+<p>Signed in as @(User.IsInRole("Operator") ? "operator" : "reader")</p>
+@if (Model.Notice != null) { <p class="alert alert-info" role="status">@Model.Notice</p> }
+@if (Model.Review is { } review)
+{
+    <h2>Confirm fermentation start</h2>
+    <p class="border rounded p-3 text-break" style="white-space:pre-line">@review.Summary</p>
+    <form method="post">
+        <input type="hidden" name="device" value="@review.DeviceId" />
+        <input type="hidden" name="batch" value="@review.BatchId" />
+        <input type="hidden" name="policy" value="@review.Policy" />
+        <button class="btn btn-primary" name="command" value="start">Confirm start</button>
+        <a asp-page="Index" asp-route-device="@review.DeviceId" class="btn btn-light">Back</a>
+    </form>
 }
-
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
-</div>
+else if (Model.Error != null) { <p role="alert">@Model.Error</p> }
+else if (Model.Devices.Length == 0) { <p>No registered controllers.</p> }
+else
+{
+    <form method="post" id="job">
+        <label for="controller" class="form-label">Controller</label>
+        <select id="controller" name="device" class="form-select">
+            @foreach (var device in Model.Devices)
+            {
+                <option value="@device.Id" selected="@(Model.Device == device.Id)">@device.Name</option>
+            }
+        </select>
+        <section class="my-3 border rounded p-3 text-break">
+            <h2 class="h4" id="State" role="status">Connecting…</h2>
+            <strong id="Batch"></strong>
+            <p id="Stage"></p>
+            <p class="fs-5" id="Temperatures"></p>
+            <p id="Outputs"></p>
+            <p id="Command"></p>
+            @if (User.IsInRole("Operator"))
+            {
+                <input type="hidden" id="JobId" name="job" />
+                <button class="btn btn-secondary" id="Pause" name="command" value="pause" disabled>Pause</button>
+                <button class="btn btn-primary" id="Resume" name="command" value="resume" disabled>Resume</button>
+                <button class="btn btn-outline-danger" id="Cancel" name="command" value="cancel" disabled>Cancel job</button>
+            }
+        </section>
+        @if (User.IsInRole("Operator"))
+        {
+            <h2 class="h5">Start a batch</h2>
+            <label for="batch">Open batch</label>
+            <select class="form-select mb-2" id="batch" name="batch">
+                @foreach (var batch in Model.Batches)
+                {
+                    <option value="@batch.Id" selected="@(Model.Batch == batch.Id)">@batch.BatchName · @batch.BatchNumber · @batch.CreatedUtc.ToString("u")</option>
+                }
+            </select>
+            <button class="btn btn-primary" name="command" value="check" disabled="@(Model.Batches.Length == 0)">Check before start</button>
+            <a asp-page="/Recipes/Index">Choose a published recipe</a>
+        }
+    </form>
+    <script src="~/js/live.js" asp-append-version="true" defer></script>
+}

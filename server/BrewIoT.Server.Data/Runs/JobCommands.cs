@@ -18,9 +18,10 @@ public sealed partial class DispatchStore
             Encoding.UTF8.GetBytes(contact.StateJson));
     }
 
-    public Task<ControllerJob> StartAsync(Guid device, Guid batch, Guid? connection, CancellationToken ct) =>
+    public Task<ControllerJob> StartAsync(Guid device, Guid batch, Guid? connection, CancellationToken ct,
+        int? expectedPolicy = null, bool preflight = false) =>
         new RunStore(factory, clock).QueueAsync(device, batch, null, Guid.NewGuid(),
-            clock.GetUtcNow().AddMinutes(2), connection, timeout, ct);
+            clock.GetUtcNow().AddMinutes(2), connection, timeout, ct, expectedPolicy, preflight);
 
     public async Task ControlAsync(Guid device, Guid jobId, string type, Guid? connection, CancellationToken ct)
     {

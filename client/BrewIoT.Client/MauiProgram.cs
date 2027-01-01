@@ -1,3 +1,4 @@
+﻿using BrewIoT.Client.Recipes;
 using Microsoft.Extensions.Logging;
 
 namespace BrewIoT.Client;
@@ -18,6 +19,9 @@ public static class MauiProgram
 #if DEBUG
 		builder.Logging.AddDebug();
 #endif
+		
+		builder.Services.AddSingleton<ClientSession>();
+		builder.Services.AddRecipes();
 
 		return builder.Build();
 	}

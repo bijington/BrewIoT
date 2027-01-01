@@ -1,0 +1,18 @@
+@page "/Workspace/Recipes"
+@model BrewIoT.Server.Web.Pages.Recipes.IndexModel
+@{ Layout = null; }
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>Recipes · BrewIoT preview</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+</head>
+<body>
+    <main class="container py-3">
+        <a asp-page="/Workspace">← Workspace</a> · Local sample data only
+        <partial name="Recipes/_Editor" model="Model" />
+    </main>
+</body>
+</html>

@@ -9,7 +9,10 @@ public static class Monitoring
 }
 
 public sealed record DeviceSnapshot(Guid DeviceId, bool Online, DateTimeOffset? LastSeenUtc,
-    Guid? ActiveJobId, string? RequestedState, ReportDto? Report, SampleDto? Latest);
+    Guid? ActiveJobId, string? RequestedState, ReportDto? Report, SampleDto? Latest, RunProgress? Run = null);
+
+public sealed record RunProgress(Guid JobId, string Batch, string? Stage, int? Order, long? DurationSeconds,
+    decimal? TargetC, JobCommandDto? Command);
 
 public sealed record ReportDto(Guid BootId, long Sequence, DateTimeOffset Timestamp, string Status,
     Guid? JobId, Guid? StageId, long AccumulatedHoldSeconds, long FaultFlags, int? PolicyRevision, string? StagePhase = null);
@@ -21,4 +24,7 @@ public sealed record ReadingBucket(DateTimeOffset FromUtc, int Count, int Liquid
     decimal? MeanC, decimal? MaximumC, decimal? MeanTargetC, bool HasFault);
 
 public sealed record EventDto(Guid Id, Guid DeviceId, Guid JobId, Guid BootId, long Sequence,
-    DateTimeOffset OccurredUtc, DateTimeOffset ReceivedUtc, string EventType);
+    DateTimeOffset OccurredUtc, DateTimeOffset ReceivedUtc, string EventType, string? ReasonCode, Guid? StageId);
+
+public sealed record RunSummary(Guid Id, string Batch, string Device, DateTimeOffset CreatedUtc, string State);
+public sealed record HistorySettings(int RetentionDays, string? DashboardUrl);

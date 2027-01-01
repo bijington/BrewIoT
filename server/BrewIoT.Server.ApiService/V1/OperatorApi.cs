@@ -14,6 +14,7 @@ internal static partial class OperatorApi
         var api = app.MapGroup("/api/v1").RequireAuthorization().AddEndpointFilter(Errors);
         var write = api.MapGroup("").RequireAuthorization(policy => policy.RequireRole("Operator"));
 
+        api.MapGet("/session", (HttpContext context) => new SessionDto(context.User.IsInRole("Operator")));
         api.MapGet("/recipes", ListRecipes);
         api.MapGet("/recipes/{recipeId:guid}/versions", ListRecipes);
         api.MapGet("/versions/{id:guid}", async (Guid id, RecipeStore store, CancellationToken ct) =>
@@ -21,6 +22,15 @@ internal static partial class OperatorApi
         write.MapPost("/recipes", Create);
         write.MapPut("/versions/{id:guid}/metadata", async (Guid id, MetadataEdit edit, RecipeStore store, CancellationToken ct) =>
             new RevisionRequest(await store.EditMetadataAsync(id, edit.ConcurrencyToken, edit.Name, edit.Description, edit.Notes, ct)));
+        write.MapPut("/versions/{id:guid}/draft", async (Guid id, DraftEdit edit, RecipeStore store, CancellationToken ct) =>
+            new RevisionRequest(await store.SaveDraftAsync(id, edit.ConcurrencyToken, edit.Name, edit.Description,
+                edit.Notes, ToDomain(edit.Profile), ct)));
+        write.MapPost("/devices/{id:guid}/check-profile", async (Guid id, FermentationProfileDto profile,
+            Data.Runs.RunStore store, CancellationToken ct) =>
+        {
+            await store.CheckProfileAsync(id, ToDomain(profile), ct);
+            return Results.NoContent();
+        });
         write.MapPut("/versions/{id:guid}/profile", async (Guid id, ProfileEdit edit, RecipeStore store, CancellationToken ct) =>
             new RevisionRequest(await store.EditProfileAsync(id, edit.ConcurrencyToken,
                 edit.Profile is null ? null : ToDomain(edit.Profile), ct)));
@@ -62,17 +72,23 @@ internal static partial class OperatorApi
     }
 
     static async Task<VersionSummary[]> ListRecipes(BrewContext db, Guid? recipeId, int? offset,
-        int? limit, bool? includeArchived, CancellationToken ct)
+        int? limit, bool? includeArchived, bool? allVersions, string? search, CancellationToken ct)
     {
+        if (search?.Length > 200) throw new ArgumentException("Search is limited to 200 characters.");
+        var term = search?.Trim() ?? "";
         var versions = db.Set<RecipeVersion>();
         var query = from v in versions
                     join r in db.Set<BeerRecipe>() on v.RecipeId equals r.Id
                     where (includeArchived == true || r.ArchivedUtc == null) &&
-                        (recipeId.HasValue ? v.RecipeId == recipeId :
+                        (recipeId.HasValue ? v.RecipeId == recipeId : allVersions == true ||
                             !versions.Any(other => other.RecipeId == v.RecipeId && other.RevisionNumber > v.RevisionNumber))
                     orderby v.CreatedUtc descending, v.RevisionNumber descending, v.Id
                     select new { v.Id, v.RecipeId, v.RevisionNumber, v.Status, v.Name, v.ConcurrencyToken, r.ArchivedUtc };
-        var rows = await query.Page(offset, limit).ToListAsync(ct);
+        // Stream only summaries for filtered searches. SQLite lower() folds ASCII only.
+        var page = query.Page(offset, limit);
+        var rows = term.Length == 0 ? await page.ToListAsync(ct) :
+            await query.AsAsyncEnumerable().Where(v => v.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
+                .Skip(offset ?? 0).Take(limit ?? 25).ToListAsync(ct);
         return rows.Select(v => new VersionSummary(v.Id, v.RecipeId, v.RevisionNumber, Code(v.Status), v.Name,
             v.ConcurrencyToken, v.ArchivedUtc)).ToArray();
     }

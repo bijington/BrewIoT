@@ -32,6 +32,14 @@ def verify(base, operator, reader):
     def token_of(value):
         return {"concurrencyToken": value["concurrencyToken"]}
 
+    assert call("GET", "session") == {"canOperate": True}
+    assert call("GET", "session", token=reader) == {"canOperate": False}
+    call("GET", "session", status=401, token="wrong")
+    call("GET", "jobs", status=401, token=None)
+    call("GET", "history/settings", status=401, token=None)
+    assert not call("GET", "history/settings", token=reader).get("dashboardUrl")
+    call("GET", "jobs?limit=101", status=422)
+    call("GET", "jobs?offset=-1", status=422)
     call("GET", "recipes", status=401, token=None)
     call("GET", "devices", status=401, token="wrong")
     call("POST", "recipes", {"name": "Denied"}, 403, reader)
@@ -95,6 +103,12 @@ def verify(base, operator, reader):
     call("DELETE", devices + "?version=1", status=204)
     assert not call("GET", "devices") and not call("GET", "batches")
 
+    unsupported = call("POST", "devices", dict(name="Future", platform="Pi", firmwareVersion="1", protocolVersion=2), 201)
+    path = "devices/" + unsupported["id"] + "/policy"
+    initial = call("GET", path)
+    call("PUT", path, dict(setting, **token_of(initial)), 422)
+    assert call("GET", path) == initial
+
     step_id, hop_id = str(uuid.uuid4()), str(uuid.uuid4())
     linked = dict(name="Amber", targetOriginalGravity=1.05321, batchVolumeMl=20000,
                   profile=dict(name="Ale", steps=[dict(step, id=step_id)]),
@@ -111,14 +125,32 @@ def verify(base, operator, reader):
     updated = dict(original["profile"], steps=[dict(original["profile"]["steps"][0], targetC=19.123)])
     token = call("PUT", version + "/profile", dict(token_of(full), profile=updated))
     call("PUT", version + "/profile", dict(token, profile=None), 422)
-    metadata = dict(name="New name", description="Draft", notes="Sample")
+    metadata = dict(name="MÄRZEN", description="Draft", notes="Sample")
     call("PUT", version + "/metadata", dict(token_of(full), **metadata), 409)
     token = call("PUT", version + "/metadata", dict(token, **metadata))
     assert call("GET", version)["content"] == dict(original, profile=updated, **metadata)
+    assert call("GET", "recipes?search=m%C3%A4rzen")[0]["id"] == full["id"]
+    assert not call("GET", "recipes?search=M%C3%84RZEN&offset=1")
+    second = dict(step, name="Condition", order=1, phase="conditioning", targetC=12,
+                  id=str(uuid.uuid4()), timingMode="fromStageStart")
+    changed = dict(updated, steps=[second, dict(updated["steps"][0], order=2)])
+    metadata["name"] = "Full amber"
+    combined = dict(token, **metadata, profile=changed)
+    call("PUT", version + "/draft", dict(combined, profile=dict(changed, steps=[second])), 422)
+    call("PUT", version + "/draft", dict(combined, profile=dict(changed,
+         steps=[dict(second, reachTimeoutSeconds=1), changed["steps"][1]])), 422)
+    assert call("GET", version)["concurrencyToken"] == token["concurrencyToken"]
+    token = call("PUT", version + "/draft", combined)
+    call("PUT", version + "/draft", combined, 409)
+    stored = call("GET", version)["content"]
+    assert dict(stored, profile=original["profile"]) == dict(original, **metadata)
+    assert stored["profile"]["steps"][1]["id"] == step_id
+    assert call("GET", "recipes?search=AMBER&allVersions=true")[0]["id"] == full["id"]
     token = call("POST", version + "/publish", token)
+    call("PUT", version + "/draft", dict(combined, **token), 409)
     copy = call("POST", version + "/duplicate", dict(token, name="Copy"), 201)
     assert copy["recipeId"] != full["recipeId"]
-    assert copy["content"]["ingredients"][0]["fermentationStepId"] == copy["content"]["profile"]["steps"][0]["id"] != step_id
+    assert copy["content"]["ingredients"][0]["fermentationStepId"] == copy["content"]["profile"]["steps"][1]["id"] != step_id
     assert copy["content"]["ingredients"][0]["id"] == copy["content"]["packaging"]["primingIngredientId"] != hop_id
     revision = call("POST", version + "/draft", dict(token, name="Second"), 201)
     assert revision["revisionNumber"] == 2 and revision["recipeId"] == full["recipeId"]

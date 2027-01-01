@@ -141,12 +141,19 @@ def verify_jobs(api, device, folder):
         batch = call("POST", "batches", dict(recipeVersionId=draft["id"], batchName="Run"), 201)
         request = dict(deviceId=device, batchId=batch["id"])
         call("POST", "jobs", request, 403, reader)
-        job = call("POST", "jobs", request, 202)
+        call("POST", "jobs/preflight?expectedPolicy=2", request, 403, reader)
+        call("POST", "jobs/preflight?expectedPolicy=2", request, 204)
+        call("POST", "jobs?expectedPolicy=3", request, 409)
+        job = call("POST", "jobs?expectedPolicy=2", request, 202)
         call("POST", "jobs", request, 409)
         url = "jobs/" + job["id"]
         wait_for(lambda: call("GET", url).get("reportedState") == "running", "running simulator", 20)
         assert call("GET", url, token=reader)["acceptedUtc"]
-        assert call("GET", "devices/" + device + "/snapshot")["report"]["stagePhase"] == "holding"
+        live = call("GET", "devices/" + device + "/snapshot")
+        assert live["requestedState"] == "running"
+        assert live["report"]["stagePhase"] == "holding"
+        assert live["run"]["stage"] == "Primary" and live["run"]["durationSeconds"] == 40
+        assert live["run"]["command"]["acknowledgedUtc"] and live["run"]["command"]["status"] == "accepted"
         return url
 
     url = start()
@@ -283,6 +290,10 @@ def check_stack(folder):
                                       s["report"]["policyRevision"] == 2)
         policy = json.loads(simulator.request(f"devices/{simulator.device}/policy"))
         assert policy["revisionNumber"] == policy["lastAcknowledgedRevision"] == snapshot["report"]["policyRevision"]
+        assert policy["commandStatus"] == "accepted"
+        details = json.loads(simulator.request(f"devices/{simulator.device}"))
+        assert details["capabilities"]["platform"] == "Simulator"
+        assert details["capabilities"]["minimumC"] < details["capabilities"]["maximumC"]
         assert policy["acknowledgedUtc"] and policy["lossMode"] == "continue"
         assert snapshot["report"]["status"] == "idle" and abs(snapshot["latest"]["liquidC"] - 19) < 0.1
         assert snapshot["latest"]["bootId"] == snapshot["report"]["bootId"]
@@ -308,6 +319,8 @@ def check_stack(folder):
             finally:
                 aspire("resource", resource, "start")
             wait_for(lambda: status(api + "/health") == status(web + "/health") == 200, resource + " recovery")
+            if status(web + "/Recipes") != 403:
+                raise RuntimeError("Plain HTTP must not expose operator pages")
             monitor = Monitor(api, reader, device_ids.split(",")[0])
             assert json.loads(monitor.request("recipes")), "Seeded recipe missing after recovery"
             offline = monitor.snapshot(lambda s: True)
@@ -324,6 +337,16 @@ def check_stack(folder):
             snapshot = recovered
             simulator.close()
             print(resource + " recovery passed", flush=True)
+
+        # Give the isolated HTTPS test host exclusive use of this simulator's broker identity and database.
+        aspire("resource", "apiservice", "stop")
+        try:
+            wait_for(lambda: status(web + "/health") == 503, "test API stopped")
+            subprocess.run([sys.executable, str(Path(__file__).with_name("smoke-sessions.py")),
+                            "--jobs", str(database), mqtt, str(certs), simulator.device], check=True, timeout=125)
+        finally:
+            aspire("resource", "apiservice", "start")
+        wait_for(lambda: status(api + "/health") == status(web + "/health") == 200, "API restored")
 
     def telemetry():
         archive = folder / "diagnostics.zip"

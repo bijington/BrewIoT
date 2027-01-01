@@ -1,0 +1,39 @@
+@page "{id:guid}"
+@model BrewIoT.Server.Web.Pages.Devices.SettingsModel
+<a asp-page="Index">← Devices</a>
+<div asp-validation-summary="All" class="text-danger"></div>
+@if (Model.Notice != null) { <p role="status">@Model.Notice</p> }
+@if (Model.Settings is { } s)
+{
+    <h1 class="mt-3">@s.Device.Name</h1>
+    <p>@s.Device.Platform · Firmware @s.Device.FirmwareVersion · Protocol @s.Device.ProtocolVersion</p>
+    <p>Controller ID <code>@s.Device.Id</code></p>
+    <p>@s.Connection</p>
+    <p>@s.Capabilities</p>
+    <section class="border rounded p-3 mb-4">
+        <h2 class="h4">Offline policy</h2>
+        <p>@s.Revisions</p>
+        <p role="status"><strong>@s.Status</strong> <a asp-route-id="@s.Device.Id">Refresh</a></p>
+        <p>@BrewIoT.Shared.Models.V1.DeviceSettings.Guidance</p>
+        @if (s.Blocked != null) { <p class="alert alert-warning">@s.Blocked</p> }
+        <form method="post">
+            <input type="hidden" name="token" value="@s.Policy.ConcurrencyToken" />
+            <fieldset disabled="@(s.Blocked != null)" class="d-grid gap-3">
+                <label>On connection loss
+                    <select class="form-select" name="mode">
+                        <option value="pause" selected="@(s.Policy.LossMode == "pause")">Pause</option>
+                        <option value="continue" selected="@(s.Policy.LossMode == "continue")">Continue</option>
+                    </select>
+                </label>
+                <label>Loss timeout (seconds)
+                    <input class="form-control" name="timeout" type="number" min="15" max="86400" required value="@s.Policy.LossTimeoutSeconds" />
+                </label>
+                <label>Maximum offline seconds for Continue
+                    <input class="form-control" name="maximum" type="number" max="2592000" value="@s.Policy.ContinueMaxOfflineSeconds" />
+                </label>
+                <label><input type="checkbox" name="unlimited" value="true" checked="@(s.Policy.LossMode == "continue" && s.Policy.ContinueMaxOfflineSeconds == null)" /> Continue without an offline time limit</label>
+                <button class="btn btn-primary">Confirm and request policy</button>
+            </fieldset>
+        </form>
+    </section>
+}

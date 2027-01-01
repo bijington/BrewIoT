@@ -1,23 +1,4 @@
 @page
 @model BrewIoT.Server.Web.Pages.Recipes.IndexModel
-<h1>Recipes</h1>
-<partial name="_Connection" model="Model" />
-@if (Model.Connected)
-{
-    <form method="post" asp-page-handler="Create">
-        <label>Name <input name="name" required /></label>
-        <button class="btn btn-primary">Create draft</button>
-    </form>
-    @foreach (var item in Model.Items)
-    {
-        <p class="mt-3">@item.Name · Version @item.RevisionNumber · @item.Status</p>
-    }
-    @if (Model.Offset > 0)
-    {
-        <a asp-route-offset="@(Model.Offset - 25)">Previous</a>
-    }
-    @if (Model.Items.Length == 25)
-    {
-        <a asp-route-offset="@(Model.Offset + 25)">Next</a>
-    }
-}
+@{ ViewData["Title"] = "Recipes"; }
+<partial name="Recipes/_Editor" model="Model" />

@@ -20,8 +20,23 @@ public sealed class OperatorClient(HttpClient http)
         return response.IsSuccessStatusCode;
     }
 
+    public Task<SessionDto> SessionAsync(CancellationToken ct = default) => Get("session", Json.SessionDto, ct);
+
     public Task<VersionSummary[]> RecipesAsync(int offset = 0, int limit = 25, CancellationToken ct = default) =>
         Get($"recipes?offset={offset}&limit={limit}", Json.VersionSummaryArray, ct);
+
+    public Task<VersionSummary[]> SearchAsync(string search, int offset = 0, CancellationToken ct = default) =>
+        Get($"recipes?allVersions=true&search={Uri.EscapeDataString(search.Trim())}&offset={offset}&limit=20",
+            Json.VersionSummaryArray, ct);
+
+    public Task<RevisionRequest> SaveDraftAsync(Guid id, DraftEdit edit, CancellationToken ct = default) =>
+        Send(HttpMethod.Put, $"versions/{id}/draft", edit, Json.DraftEdit, Json.RevisionRequest, ct);
+
+    public Task CheckProfileAsync(Guid device, FermentationProfileDto profile, CancellationToken ct = default) =>
+        SendEmpty(HttpMethod.Post, $"devices/{device}/check-profile", JsonContent.Create(profile, Json.FermentationProfileDto), ct);
+
+    public Task<BatchDto[]> LinkedBatchesAsync(Guid version, int offset = 0, CancellationToken ct = default) =>
+        Get($"batches?recipeVersionId={version}&offset={offset}&limit=20", Json.BatchDtoArray, ct);
 
     public Task<VersionSummary[]> VersionsAsync(Guid recipeId, int offset = 0, int limit = 25, CancellationToken ct = default) =>
         Get($"recipes/{recipeId}/versions?offset={offset}&limit={limit}", Json.VersionSummaryArray, ct);
@@ -75,13 +90,21 @@ public sealed class OperatorClient(HttpClient http)
     static string Period(DateTimeOffset from, DateTimeOffset to) =>
         FormattableString.Invariant($"from={from.UtcDateTime:O}&to={to.UtcDateTime:O}");
 
+    static string JobFilter(Guid? jobId) => jobId.HasValue ? $"&jobId={jobId}" : "";
+
+    public Task<RunSummary[]> RunsAsync(int offset, CancellationToken ct) =>
+        Get($"jobs?offset={offset}&limit=25", Json.RunSummaryArray, ct);
+
+    public Task<HistorySettings> HistorySettingsAsync(CancellationToken ct) =>
+        Get("history/settings", Json.HistorySettings, ct);
+
     public Task<SampleDto[]> ReadingsAsync(Guid id, DateTimeOffset from, DateTimeOffset to,
-        int offset = 0, int limit = 25, CancellationToken ct = default) =>
-        Get($"devices/{id}/readings?{Period(from, to)}&offset={offset}&limit={limit}", Json.SampleDtoArray, ct);
+        int offset = 0, int limit = 25, Guid? jobId = null, CancellationToken ct = default) =>
+        Get($"devices/{id}/readings?{Period(from, to)}&offset={offset}&limit={limit}{JobFilter(jobId)}", Json.SampleDtoArray, ct);
 
     public Task<ReadingBucket[]> BucketsAsync(Guid id, DateTimeOffset from, DateTimeOffset to,
-        int minutes, CancellationToken ct = default) =>
-        Get($"devices/{id}/buckets?{Period(from, to)}&minutes={minutes}", Json.ReadingBucketArray, ct);
+        int minutes, Guid? jobId = null, CancellationToken ct = default) =>
+        Get($"devices/{id}/buckets?{Period(from, to)}&minutes={minutes}{JobFilter(jobId)}", Json.ReadingBucketArray, ct);
 
     public Task<EventDto[]> EventsAsync(Guid jobId, int offset = 0, int limit = 25, CancellationToken ct = default) =>
         Get($"jobs/{jobId}/events?offset={offset}&limit={limit}", Json.EventDtoArray, ct);
@@ -101,8 +124,12 @@ public sealed class OperatorClient(HttpClient http)
     public Task<PolicyDto> RequestPolicyAsync(Guid id, PolicyEdit input, CancellationToken ct = default) =>
         Send(HttpMethod.Put, $"devices/{id}/policy", input, Json.PolicyEdit, Json.PolicyDto, ct);
 
-    public Task<JobDto> StartAsync(StartJobRequest input, CancellationToken ct = default) =>
-        Send(HttpMethod.Post, "jobs", input, Json.StartJobRequest, Json.JobDto, ct);
+    public Task PreflightAsync(StartJobRequest input, int expectedPolicy, CancellationToken ct) =>
+        SendEmpty(HttpMethod.Post, $"jobs/preflight?expectedPolicy={expectedPolicy}",
+            JsonContent.Create(input, Json.StartJobRequest), ct);
+
+    public Task<JobDto> StartAsync(StartJobRequest input, int expectedPolicy, CancellationToken ct) =>
+        Send(HttpMethod.Post, $"jobs?expectedPolicy={expectedPolicy}", input, Json.StartJobRequest, Json.JobDto, ct);
 
     public Task<JobDto> JobAsync(Guid id, CancellationToken ct = default) => Get($"jobs/{id}", Json.JobDto, ct);
 

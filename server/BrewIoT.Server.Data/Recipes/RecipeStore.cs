@@ -60,6 +60,13 @@ public sealed partial class RecipeStore(IDbContextFactory<BrewContext> factory, 
     public Task<Guid> EditMetadataAsync(Guid id, Guid token, string name, string? description, string? notes, CancellationToken ct) =>
         ChangeDraftAsync(id, token, false, null, draft => draft with { Name = name, Description = description, Notes = notes }, ct);
 
+    public Task<Guid> SaveDraftAsync(Guid id, Guid token, string name, string? description, string? notes,
+        FermentationProfile profile, CancellationToken ct) =>
+        ChangeDraftAsync(id, token, false, profile, draft => draft with
+        {
+            Name = name, Description = description, Notes = notes, Profile = profile
+        }, ct);
+
     async Task<Guid> ChangeDraftAsync(Guid id, Guid token, bool publish, FermentationProfile? profile,
         Func<RecipeVersion, RecipeVersion>? edit, CancellationToken ct)
     {
@@ -73,7 +80,7 @@ public sealed partial class RecipeStore(IDbContextFactory<BrewContext> factory, 
         if (changed != 1)
             throw new DbUpdateConcurrencyException("Draft missing, published or changed.");
 
-        if (!publish && edit == null)
+        if (!publish && (edit == null || profile != null))
         {
             // Park old positions outside both ranges so swaps never violate the unique index.
             var steps = db.Set<FermentationStep>().Where(s => EF.Property<Guid>(s, "RecipeVersionId") == id);
@@ -87,6 +94,7 @@ public sealed partial class RecipeStore(IDbContextFactory<BrewContext> factory, 
             var updated = edit(draft);
             RecipeRules.Validate(updated);
             db.Entry(draft).CurrentValues.SetValues(updated);
+            if (profile != null) ReplaceProfile(db, draft, profile);
             db.Entry(root).CurrentValues.SetValues(root with { Name = updated.Name, Description = updated.Description });
         }
         else if (publish)

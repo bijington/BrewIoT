@@ -2,13 +2,15 @@
 
 public partial class App : Application
 {
-	public App()
+	readonly ClientSession session;
+	public App(ClientSession session)
 	{
+		this.session = session;
 		InitializeComponent();
 	}
 
 	protected override Window CreateWindow(IActivationState? activationState)
 	{
-		return new Window(new OperatorPage());
+		return new Window(new ConnectionPage(session, true));
 	}
 }

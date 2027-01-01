@@ -7,6 +7,51 @@ namespace BrewIoT.Contracts.Tests;
 
 public sealed class OperatorClientTests
 {
+    [Theory]
+    [InlineData("http://brew.local")]
+    [InlineData("https://secret@brew.local")]
+    [InlineData("https://brew.local/?access_token=unsafe")]
+    [InlineData("https://brew.local/other")]
+    [InlineData("https://brew.local/#fragment")]
+    public void RejectsUnsafeServerAddresses(string address) =>
+        Assert.Throws<ArgumentException>(() => new OperatorConnection(address, new string('a', 32)));
+
+    [Fact]
+    public void ConnectionUsesItsOwnOriginAndCredential()
+    {
+        using var session = new OperatorConnection("https://brew.local:7207", new string('a', 32));
+        using var http = new HttpClient();
+        session.Configure(http);
+        Assert.Equal("https://brew.local:7207/", http.BaseAddress!.AbsoluteUri);
+        Assert.Equal("Bearer", http.DefaultRequestHeaders.Authorization!.Scheme);
+        Assert.Equal(new string('a', 32), http.DefaultRequestHeaders.Authorization.Parameter);
+        Assert.Throws<ArgumentException>(() => new OperatorConnection("https://brew.local", new string('a', 32) + "\r\n"));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, "Sign in")]
+    [InlineData(HttpStatusCode.Forbidden, "Operator permission")]
+    [InlineData(HttpStatusCode.Conflict, "conflicts")]
+    [InlineData(HttpStatusCode.UnprocessableEntity, "values")]
+    public void ClientErrorsDoNotExposeServerDetails(HttpStatusCode code, string message)
+    {
+        var result = OperatorConnection.Describe(new HttpRequestException("private", null, code));
+        Assert.Contains(message, result);
+        Assert.DoesNotContain("private", result);
+    }
+
+    [Fact]
+    public void BothClientsDistinguishStaleFromUnconfirmedControl()
+    {
+        var offline = new DeviceSnapshot(Guid.NewGuid(), false, null, Guid.NewGuid(), "cancelPending", null, null);
+        Assert.Equal("Offline · Cancellation unconfirmed", LiveStatus.From(offline).Message);
+        var stale = offline with { Online = true, RequestedState = "dispatchUncertain" };
+        Assert.Equal("Stale · Start unconfirmed", LiveStatus.From(stale).Message);
+        var current = stale with { RequestedState = "running",
+            Report = new(Guid.NewGuid(), 2, DateTimeOffset.UnixEpoch, "running", stale.ActiveJobId, null, 0, 0, 1, "holding") };
+        Assert.Equal("holding", LiveStatus.From(current).Message);
+    }
+
     [Fact]
     public async Task SharedClientUsesVersionedPathsAndOnlySendsEditedFields()
     {

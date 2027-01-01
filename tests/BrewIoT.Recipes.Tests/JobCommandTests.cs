@@ -54,11 +54,20 @@ public partial class RecipeTests
         var caps = new Capabilities(1, device, "Test", "1", 1, true, false, -5, 40);
         await Receive(caps);
         await State();
+        await Assert.ThrowsAsync<ArgumentException>(() => runs.CheckProfileAsync(device, version.Profile!, default));
         await Assert.ThrowsAsync<ArgumentException>(Start);
         await Receive(caps with { CanCool = true });
+        await runs.CheckProfileAsync(device, version.Profile!, default);
+        Assert.Empty(await db.Set<OutboxCommand>().ToListAsync());
         await State(revision: 2);
         await Assert.ThrowsAsync<ControllerUnavailableException>(Start);
         await State();
+        await store.StartAsync(device, batch.Id, connection, default, 1, preflight: true);
+        Assert.Empty(await db.Set<ControllerJob>().ToListAsync());
+        Assert.Empty(await db.Set<ActiveDeviceJob>().ToListAsync());
+        Assert.Empty(await db.Set<OutboxCommand>().ToListAsync());
+        await Assert.ThrowsAsync<ControllerUnavailableException>(() =>
+            store.StartAsync(device, batch.Id, connection, default, 2));
         var before = await Start();
         await store.ControlAsync(device, before.Id, "cancelJob", connection, default);
         Assert.Empty(await db.Set<ActiveDeviceJob>().ToListAsync());
