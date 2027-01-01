@@ -1,6 +1,6 @@
 # Pi inventory and commissioning plan
 
-**BIOT-026 is partial.** No hardware is confirmed. This plan authorises no wiring, powered checks or use of physical loads. Every pending value blocks approval of the corresponding gate. Record model and manual revision or other evidence alongside each answer. Keep device identifiers and secrets out of source control.
+**BIOT-026 is partial.** The owner has identified available equipment. Individual settings and load compatibility remain unverified. This plan authorises no wiring, powered checks or use of physical loads. Every pending value blocks approval of the corresponding gate. Record model and manual revision or other evidence alongside each answer. Keep device identifiers and secrets out of source control.
 
 The example temperature and timing limits exercise simulation only. All physical settings below remain pending. The Pi command now validates [deployment settings](REGULATION.md#deployment-settings) only. Confirm the chamber fan rating, driver and safe state separately. Identify any required heatsink fan, independent supply, failure detection and run-on time before choosing an adapter.
 
@@ -17,17 +17,19 @@ Software baseline only, with no Pi execution or physical tests:
 
 ## Owner record for BIOT-026
 
+Owner report, 2027-01-01. The deployment file selects one probe and matching converter at a time. No simultaneous second probe or ambient role is assumed. Record the actual reference resistor and wire count for each pair separately. Keep both outputs disabled until the reviewer confirms each relay against its intended load.
+
 | Item | Details to confirm | Value and evidence |
 | --- | --- | --- |
-| Controller | Pi model/revision, OS release, architecture, kernel and available interfaces | Pending |
-| Process probe | Model, RTD type, wire count, accuracy class, range and placement | Pending |
-| Converter | MAX31865 board/revision, actual reference resistance (Ω), tolerance, filter and interface configuration | Pending |
+| Controller | Pi model/revision, OS release, architecture, kernel and available interfaces | Raspberry Pi Zero 2 W. Board revision, OS, architecture and interface details pending. |
+| Process probe | Model, RTD type, wire count, accuracy class, range and placement | PT100 and PT1000 probes available. Selection, wire counts, ratings and placement pending. |
+| Converter | MAX31865 board/revision, actual reference resistance (Ω), tolerance, filter and interface configuration | MAX31865 boards available for both PT100 and PT1000. Board markings, reference values and configuration pending. |
 | Ambient | Model, interface, placement, accuracy and whether loss inhibits control | Pending |
-| Heating | Equipment and driver models, ratings, polarity, inactive state and behaviour on loss of control | Pending |
-| Cooling | Equipment and driver models, compressor presence, ratings, polarity, inactive state and behaviour on loss of control | Pending |
+| Heating | Equipment and driver models, ratings, polarity, inactive state and behaviour on loss of control | Heater mats and solid-state relays available. Mat and relay labels, input requirements, AC/DC output type and compatibility pending. |
+| Cooling | Equipment and driver models, compressor presence, ratings, polarity, inactive state and behaviour on loss of control | Existing cooler box assembly and solid-state relays available. Cooling technology, relay specifications and compatibility pending. |
 | Independent protection | Rated cut-out and trip point, electrical protection, enclosure, isolation and interlock review | Pending |
 | Local stop and watchdog | Physical stop, independent inhibition on process hang, reset authority and feedback available | Pending |
-| Review plan | Owner, qualified reviewer and competence, scope, planned review date, evidence location and approval responsibilities | Pending |
+| Review plan | Owner, qualified reviewer and competence, scope, planned review date, evidence location and approval responsibilities | Owner or friend proposed for electrical review. Confirm reviewer, relevant competence, scope, date and sign-off before any physical tests. |
 
 For each absent feature record the owner's explicit decision and the reviewed consequence. Close BIOT-026 only after the owner confirms the inventory, limits, criteria and qualified review plan with a date and evidence reference. Resolve any conflicts before starting BIOT-027.
 
