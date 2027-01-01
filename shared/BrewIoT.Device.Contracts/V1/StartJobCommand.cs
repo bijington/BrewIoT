@@ -12,7 +12,8 @@ public sealed record StartJobCommand(
 public sealed record FermentationStep(
     int Order, string Name, string Phase, decimal TargetC, decimal ToleranceC,
     string ControlMode, string TimingMode, long DurationSeconds,
-    long StabilisationSeconds, long? ReachTimeoutSeconds = null);
+    long StabilisationSeconds, long? ReachTimeoutSeconds = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Guid? StageId = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, MaxDepth = 8,
@@ -63,10 +64,12 @@ public static class StartJobWire
         if (command.Steps is null || command.Steps.Count is < 1 or > MaxSteps)
             throw new JsonException("Invalid step count.");
 
+        var stages = new HashSet<Guid>();
         for (int i = 0; i < command.Steps.Count; i++)
         {
             var step = command.Steps[i];
-            if (step is null || step.Order != i + 1 || string.IsNullOrWhiteSpace(step.Name) ||
+            if (step is null || step.StageId is Guid id && (id == Guid.Empty || !stages.Add(id)) ||
+                step.Order != i + 1 || string.IsNullOrWhiteSpace(step.Name) ||
                 step.Name.Length > 200 || step.Name != step.Name.Trim() ||
                 step.Phase is not ("fermentation" or "conditioning" or "coldCrash") ||
                 step.ControlMode is not ("heat" or "cool" or "auto") ||

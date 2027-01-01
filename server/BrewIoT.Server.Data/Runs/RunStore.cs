@@ -54,8 +54,7 @@ public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvide
     public async Task<DevicePolicy> RequestPolicyAsync(Guid deviceId, Guid token, LossMode mode, long timeoutSeconds,
         long? maximumOfflineSeconds, CancellationToken ct = default)
     {
-        if (!Enum.IsDefined(mode) || timeoutSeconds <= 0 || maximumOfflineSeconds is <= 0 ||
-            (mode == LossMode.Pause && maximumOfflineSeconds != null))
+        if (!Enum.IsDefined(mode) || !Wire.MqttWire.ValidPolicy(Code(mode), timeoutSeconds, maximumOfflineSeconds))
             throw new ArgumentException("Invalid network loss policy.");
 
         await using var db = await factory.CreateDbContextAsync(ct);
@@ -148,16 +147,36 @@ public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvide
     static string Code<T>(T value) where T : struct, Enum => JsonNamingPolicy.CamelCase.ConvertName(value.ToString());
 
     // Records intent only. Fresh device state and capability checks belong to the caller.
-    public async Task<ControllerJob> QueueStartAsync(Guid deviceId, Guid batchId, int installedRevision,
-        Guid commandId, DateTimeOffset expiresUtc, CancellationToken ct = default)
+    public Task<ControllerJob> QueueStartAsync(Guid deviceId, Guid batchId, int installedRevision,
+        Guid commandId, DateTimeOffset expiresUtc, CancellationToken ct = default) =>
+        QueueAsync(deviceId, batchId, installedRevision, commandId, expiresUtc, null, default, ct);
+
+    internal async Task<ControllerJob> QueueAsync(Guid deviceId, Guid batchId, int? installedRevision,
+        Guid commandId, DateTimeOffset expiresUtc, Guid? connection, TimeSpan timeout, CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await LockIdleDevice(db, deviceId, ct);
         var batch = await LockBatch(db, batchId, ct);
         var policy = await Latest(db, deviceId, ct);
+        var device = await db.Set<Controller>().SingleAsync(d => d.Id == deviceId, ct);
+        Wire.Capabilities? capabilities = null;
+        if (installedRevision == null)
+        {
+            var state = await DispatchStore.LiveStateAsync(db, deviceId, connection, clock.GetUtcNow(), timeout, ct);
+            if (state.Status is not ("idle" or "completed" or "cancelled") || state.FaultFlags != 0 ||
+                state.PolicyRevision != policy.RevisionNumber || policy.AcknowledgedUtc == null || device.ProtocolVersion != 1)
+                throw new ControllerUnavailableException();
+            installedRevision = state.PolicyRevision;
+            try
+            {
+                capabilities = (Wire.Capabilities)Wire.MqttWire.ReadReport(Wire.Channel.Capabilities,
+                    Wire.Topics.For(deviceId, Wire.Channel.Capabilities), 1, false, Encoding.UTF8.GetBytes(device.CapabilitiesJson));
+            }
+            catch (JsonException) { throw new ControllerUnavailableException(); }
+        }
         if (batch.Status == BatchStatus.Completed || policy.RevisionNumber != installedRevision ||
-            policy.AcknowledgedUtc == null || !await db.Set<Controller>().AnyAsync(d => d.Id == deviceId && d.ProtocolVersion == 1, ct))
+            policy.AcknowledgedUtc == null || device.ProtocolVersion != 1)
             throw new InvalidOperationException("Batch, protocol or policy is not ready.");
 
         var version = await db.Set<RecipeVersion>().Include(v => v.Profile).ThenInclude(p => p!.Steps.OrderBy(s => s.Order))
@@ -169,16 +188,28 @@ public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvide
         var id = Guid.NewGuid();
         var steps = profile.Steps.Select(s => new Wire.FermentationStep(s.Order, s.Name, Code(s.Phase),
             s.TargetC, s.ToleranceC, Code(s.ControlMode), Code(s.TimingMode), s.DurationSeconds,
-            s.StabilisationSeconds, s.ReachTimeoutSeconds)).ToArray();
+            s.StabilisationSeconds, s.ReachTimeoutSeconds, Guid.NewGuid())).ToArray();
+        if (capabilities is { } caps && steps.Any(step => step.TargetC <= caps.MinimumC || step.TargetC >= caps.MaximumC ||
+            step.ControlMode != "cool" && !caps.CanHeat || step.ControlMode != "heat" && !caps.CanCool))
+            throw new ArgumentException("The device cannot run every stage.");
+        const long maxSeconds = long.MaxValue / TimeSpan.TicksPerSecond;
+        if (steps.Any(s => s.DurationSeconds > maxSeconds || s.StabilisationSeconds > maxSeconds ||
+            s.ReachTimeoutSeconds > maxSeconds || s.ReachTimeoutSeconds < s.StabilisationSeconds))
+            throw new ArgumentException("Stage timing exceeds the controller limits.");
         var command = new Wire.StartJobCommand(1, "startJob", commandId, deviceId, id, batchId, version.Id,
-            profile.Id, installedRevision, now, expiresUtc, steps);
-        var payload = Encoding.UTF8.GetString(Wire.StartJobWire.Encode(command));
-        var job = new ControllerJob(id, batchId, deviceId, version.Id, profile.Id, payload, installedRevision,
+            profile.Id, policy.RevisionNumber, now, expiresUtc, steps);
+        string payload;
+        try { payload = Encoding.UTF8.GetString(Wire.StartJobWire.Encode(command)); }
+        catch (JsonException ex) when (capabilities != null)
+        {
+            throw new ArgumentException("Profile exceeds the device command limits.", ex);
+        }
+        var job = new ControllerJob(id, batchId, deviceId, version.Id, profile.Id, payload, policy.RevisionNumber,
             RequestedState.DispatchPending, null, now, Guid.NewGuid());
         db.Add(job);
         using var snapshot = JsonDocument.Parse(payload);
         foreach (var step in profile.Steps)
-            db.Add(new RunStage(Guid.NewGuid(), id, version.Id, step.Order, step.Id,
+            db.Add(new RunStage(steps[step.Order - 1].StageId!.Value, id, version.Id, step.Order, step.Id,
                 snapshot.RootElement.GetProperty("steps")[step.Order - 1].GetRawText()));
         db.Add(new ActiveDeviceJob(deviceId, id, batchId));
         db.Add(new OutboxCommand(commandId, deviceId, id, command.Type, payload, now, expiresUtc));

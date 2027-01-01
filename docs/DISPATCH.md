@@ -1,6 +1,6 @@
 # MQTT dispatch and ingestion · BIOT-013
 
-Based on `8b96ecb` on M3. [MQTT v1](MQTT.md) defines delivery flags and payload limits. The API runs one broker session and one dispatch writer. HTTP job controls remain disabled until the operator workflow and controller are ready. The [Aspire harness](ASPIRE.md) uses a simulated peer and a private database.
+Based on `8b96ecb` on M3. [MQTT v1](MQTT.md) defines delivery flags and payload limits. The API runs one broker session and one dispatch writer. The [job API](OPERATOR-API.md#job-execution--biot-020) queues authenticated operator commands. The [Aspire harness](ASPIRE.md) uses a simulated peer and a private database.
 
 ## From intent to confirmation
 
@@ -15,7 +15,7 @@ Based on `8b96ecb` on M3. [MQTT v1](MQTT.md) defines delivery flags and payload 
 
 Both providers add DeviceContact. The row stores heartbeat and state timestamps, boot, session, API connection, latest state and sequence counters. A new API connection starts offline even if the previous connection was healthy. Retained replays never refresh presence or trigger dispatch. The current session's offline Last Will invalidates it immediately. Set `Broker__HeartbeatTimeoutSeconds` to 10–300 seconds, default 30. Use authenticated `GET /api/v1/devices/{id}/availability` for deviceId, online and lastSeenUtc. An online response alone never authorizes execution.
 
-Telemetry uses a bounded queue of 256 readings, drained at most 32 per second. Overflow, restart, database failure and stale or duplicate samples can produce gaps. Event and acknowledgement processing bypasses this queue. With clean MQTT sessions the device must replay durable events and command outcomes after interruption. Controller replay and physical execution remain later milestones.
+Telemetry uses a bounded queue of 256 readings, drained at most 32 per second. Overflow, restart, database failure and stale or duplicate samples can produce gaps. Event and acknowledgement processing bypasses this queue. With clean MQTT sessions the device must replay durable events and command outcomes after interruption. The simulator exercises replay. Physical commissioning remains separate.
 
 ## Verification
 

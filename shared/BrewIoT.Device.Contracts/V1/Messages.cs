@@ -31,7 +31,7 @@ public sealed record Capabilities(int SchemaVersion, Guid DeviceId, string Platf
 
 public sealed record DeviceState(int SchemaVersion, Guid DeviceId, Guid BootId, Guid EventId, long Sequence,
     DateTimeOffset Timestamp, string Status, int? PolicyRevision, Guid? JobId, Guid? StageId,
-    long AccumulatedHoldSeconds, long FaultFlags) : IDeviceMessage;
+    long AccumulatedHoldSeconds, long FaultFlags, string? StagePhase = null) : IDeviceMessage;
 
 public sealed record Telemetry(int SchemaVersion, Guid DeviceId, Guid BootId, long Sequence,
     DateTimeOffset SampledUtc, Guid? JobId, Guid? StageId, decimal? LiquidC, decimal? AmbientC,

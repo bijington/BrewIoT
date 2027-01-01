@@ -5,7 +5,7 @@ import urllib.request
 import uuid
 
 
-def verify(base, operator, reader):
+def requests(base, operator):
     def call(method, path, data=None, status=200, token=operator):
         headers = {"Content-Type": "application/json"}
         if token:
@@ -22,6 +22,12 @@ def verify(base, operator, reader):
             if response.status != status:
                 raise AssertionError(f"{method} {path} expected {status}, got {response.status}: {body[:300]}")
             return json.loads(body) if body and status < 400 else None
+
+    return call
+
+
+def verify(base, operator, reader):
+    call = requests(base, operator)
 
     def token_of(value):
         return {"concurrencyToken": value["concurrencyToken"]}
@@ -78,6 +84,8 @@ def verify(base, operator, reader):
     policy = call("GET", devices + "/policy")
     assert policy["lossMode"] == "pause" and policy["lastAcknowledgedRevision"] is None
     setting = dict(token_of(policy), lossMode="continue", lossTimeoutSeconds=30, continueMaxOfflineSeconds=600)
+    call("PUT", devices + "/policy", dict(setting, lossTimeoutSeconds=14), 422)
+    call("PUT", devices + "/policy", dict(setting, continueMaxOfflineSeconds=29), 422)
     changed = call("PUT", devices + "/policy", setting)
     assert changed["revisionNumber"] == 2 and changed["lastAcknowledgedRevision"] is None
     call("PUT", devices + "/policy", setting, 409)

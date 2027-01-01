@@ -12,7 +12,7 @@ public sealed record DeviceSnapshot(Guid DeviceId, bool Online, DateTimeOffset? 
     Guid? ActiveJobId, string? RequestedState, ReportDto? Report, SampleDto? Latest);
 
 public sealed record ReportDto(Guid BootId, long Sequence, DateTimeOffset Timestamp, string Status,
-    Guid? JobId, Guid? StageId, long AccumulatedHoldSeconds, long FaultFlags, int? PolicyRevision);
+    Guid? JobId, Guid? StageId, long AccumulatedHoldSeconds, long FaultFlags, int? PolicyRevision, string? StagePhase = null);
 
 public sealed record SampleDto(Guid BootId, long Sequence, DateTimeOffset SampledUtc, Guid? JobId, Guid? StageId,
     decimal? LiquidC, decimal? AmbientC, decimal? TargetC, decimal HeatingOutput, decimal CoolingOutput, long FaultFlags);

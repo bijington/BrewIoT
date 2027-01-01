@@ -52,10 +52,9 @@ public sealed class MqttWireTests
             new StartJobCommand(1, "startJob", Guid.NewGuid(), device, job, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
                 1, Now, end, [new(1, "Ferment", "fermentation", 18, 0.25m, "auto", "fromTarget", 600, 0)]),
             new ConfigurePolicyCommand(1, "configurePolicy", Guid.NewGuid(), device, Now, end, 1, "pause", 30),
-            .. new[] { "pauseJob", "resumeJob", "cancelJob" }.Select(type =>
+            .. new[] { "pauseJob", "resumeJob", "cancelJob", "resetFault" }.Select(type =>
                 new ControlCommand(1, type, Guid.NewGuid(), device, Now, end, job)),
-            .. new[] { "requestState", "resetFault" }.Select(type =>
-                new ControlCommand(1, type, Guid.NewGuid(), device, Now, end))
+            new ControlCommand(1, "requestState", Guid.NewGuid(), device, Now, end)
         ];
         foreach (var cmd in commands)
         {
@@ -72,7 +71,7 @@ public sealed class MqttWireTests
             Assert.Throws<JsonException>(() => Receive(Now.AddTicks(-1)));
             Assert.Throws<JsonException>(() => Receive(end));
             Assert.Throws<JsonException>(() => MqttWire.ReadCommand(Guid.NewGuid(), active, Now, packet.Topic, 1, false, packet.Payload));
-            if (cmd.Type is not ("requestState" or "resetFault"))
+            if (cmd.Type != "requestState")
                 Assert.Throws<JsonException>(() => MqttWire.ReadCommand(device, Guid.NewGuid(), Now, packet.Topic, 1, false, packet.Payload));
         }
     }

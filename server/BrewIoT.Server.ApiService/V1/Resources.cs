@@ -1,3 +1,4 @@
+using BrewIoT.Shared.Models.Http.V1;
 using BrewIoT.Server.Data.Contexts;
 using BrewIoT.Server.Data.Runs;
 using BrewIoT.Server.Recipes;
@@ -67,7 +68,19 @@ internal static partial class OperatorApi
             await store.ArchiveBatchAsync(id, ct, version);
             return Results.NoContent();
         });
-        write.MapPost("/jobs", CheckStart);
+        write.MapPost("/jobs", StartJob);
+        api.MapGet("/jobs/{id:guid}", JobView);
+        foreach (var (route, type) in new[] { ("pause", "pauseJob"), ("resume", "resumeJob"),
+            ("cancel", "cancelJob"), ("reset-fault", "resetFault") })
+        {
+            write.MapPost("/jobs/{id:guid}/" + route, async (Guid id, BrewContext db, DispatchStore store,
+                IServiceProvider services, CancellationToken ct) =>
+            {
+                var job = await db.Set<ControllerJob>().FindAsync([id], ct) ?? throw new KeyNotFoundException();
+                await store.ControlAsync(job.DeviceId, id, type, services.GetService<BrokerConnection>()?.Connection, ct);
+                return Results.Accepted($"/api/v1/jobs/{id}");
+            });
+        }
     }
 
     static string Label(string text) => text.Length is > 0 and <= 200 && text == text.Trim()
@@ -90,8 +103,23 @@ internal static partial class OperatorApi
             latest.ContinueMaxOfflineSeconds, acknowledged?.RevisionNumber, acknowledged?.AcknowledgedUtc, latest.ConcurrencyToken);
     }
 
-    // BIOT-020 will require authenticated fresh controller state before recording start intent.
-    static async Task<IResult> CheckStart(BrewIoT.Shared.Models.Http.V1.StartJobRequest input, BrewContext db, CancellationToken ct)
+    static async Task<JobDto> JobView(Guid id, BrewContext db, CancellationToken ct)
+    {
+        var job = await db.Set<ControllerJob>().FindAsync([id], ct) ?? throw new KeyNotFoundException();
+        var stages = await db.Set<RunStage>().Where(s => s.JobId == id).OrderBy(s => s.Order).ToListAsync(ct);
+        var command = await db.Set<OutboxCommand>().Where(c => c.JobId == id)
+            .OrderByDescending(c => c.CreatedUtc).FirstOrDefaultAsync(ct);
+        return new(job.Id, job.BatchId, job.RecipeVersionId, job.DeviceId, job.DevicePolicyRevision,
+            Code(job.RequestedState), job.ReportedState is { } reported ? Code(reported) : null,
+            job.CreatedUtc, job.AcceptedUtc, job.StartedUtc, job.FinishedUtc, job.TerminalReason,
+            stages.Select(s => new JobStageDto(s.Id, s.Order, s.SourceStepId, Code(s.Status),
+                s.StartedUtc, s.CompletedUtc, s.AccumulatedHoldSeconds)).ToArray(),
+            command == null ? null : new(command.CommandId, command.Type, Code(command.Status),
+                command.AcknowledgedUtc, command.RejectionReason));
+    }
+
+    static async Task<IResult> StartJob(StartJobRequest input, BrewContext db, DispatchStore store,
+        IServiceProvider services, CancellationToken ct)
     {
         var batch = await db.Set<BrewBatch>().FindAsync([input.BatchId], ct);
         if (batch == null || batch.Status is BatchStatus.Archived or BatchStatus.Completed ||
@@ -100,6 +128,7 @@ internal static partial class OperatorApi
             throw new ArgumentException("Select an open batch with a published fermentation profile.");
         if (!await db.Set<Controller>().AnyAsync(d => d.Id == input.DeviceId && d.ArchivedUtc == null, ct))
             throw new ArgumentException("Select a registered device.");
-        return Conflict("Start blocked until fresh authenticated device state and installed policy are verified.");
+        var job = await store.StartAsync(input.DeviceId, input.BatchId, services.GetService<BrokerConnection>()?.Connection, ct);
+        return Results.Accepted($"/api/v1/jobs/{job.Id}", await JobView(job.Id, db, ct));
     }
 }

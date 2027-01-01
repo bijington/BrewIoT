@@ -3,7 +3,7 @@ namespace BrewIoT.Server.Data.Runs;
 public enum LossMode { Pause, Continue }
 public enum BatchStatus { Planned, InProgress, Completed, Archived }
 public enum MeasurementType { Gravity, Ph, Volume, Temperature, Other }
-public enum RequestedState { DispatchPending, DispatchUncertain, Running, PausePending, CancelPending, Closed }
+public enum RequestedState { DispatchPending, DispatchUncertain, Running, PausePending, CancelPending, Closed, ResumePending }
 public enum ReportedState { Idle, Starting, Running, Paused, Completed, Cancelled, Faulted }
 public enum StageStatus { Pending, ReachingTarget, Holding, Paused, Completed, Cancelled, Faulted }
 public enum CommandStatus { Pending, Sent, Uncertain, Accepted, Rejected, Expired, Closed }
