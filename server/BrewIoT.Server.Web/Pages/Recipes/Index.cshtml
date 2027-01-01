@@ -1,42 +1,23 @@
 @page
 @model BrewIoT.Server.Web.Pages.Recipes.IndexModel
-
-@{
-    ViewData["Title"] = "Index";
+<h1>Recipes</h1>
+<partial name="_Connection" model="Model" />
+@if (Model.Connected)
+{
+    <form method="post" asp-page-handler="Create">
+        <label>Name <input name="name" required /></label>
+        <button class="btn btn-primary">Create draft</button>
+    </form>
+    @foreach (var item in Model.Items)
+    {
+        <p class="mt-3">@item.Name · Version @item.RevisionNumber · @item.Status</p>
+    }
+    @if (Model.Offset > 0)
+    {
+        <a asp-route-offset="@(Model.Offset - 25)">Previous</a>
+    }
+    @if (Model.Items.Length == 25)
+    {
+        <a asp-route-offset="@(Model.Offset + 25)">Next</a>
+    }
 }
-
-<h1>Index</h1>
-
-<p>
-    <a asp-page="Create">Create New</a>
-</p>
-<table class="table">
-    <thead>
-        <tr>
-            <th>
-                @Html.DisplayNameFor(model => model.Recipe[0].Version)
-            </th>
-            <th>
-                @Html.DisplayNameFor(model => model.Recipe[0].Name)
-            </th>
-            <th></th>
-        </tr>
-    </thead>
-    <tbody>
-@foreach (var item in Model.Recipe) {
-        <tr>
-            <td>
-                @Html.DisplayFor(modelItem => item.Version)
-            </td>
-            <td>
-                @Html.DisplayFor(modelItem => item.Name)
-            </td>
-            <td>
-                <a asp-page="./Edit" asp-route-id="@item.Id">Edit</a> |
-                <a asp-page="./Details" asp-route-id="@item.Id">Details</a> |
-                <a asp-page="./Delete" asp-route-id="@item.Id">Delete</a>
-            </td>
-        </tr>
-}
-    </tbody>
-</table>

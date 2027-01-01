@@ -43,6 +43,7 @@ def verify(base, operator, reader):
     version = "versions/" + draft["id"]
     batch_input = {"recipeVersionId": draft["id"], "batchName": "First"}
     call("POST", "batches", batch_input, 422)
+    call("POST", "jobs", {"batchId": str(uuid.UUID(int=0)), "deviceId": str(uuid.uuid4())}, 400)
     call("POST", "jobs", {"batchId": draft["id"], "deviceId": str(uuid.uuid4())}, 422)
     published = call("POST", version + "/publish", token_of(draft))
     call("PUT", version + "/profile", dict(published, profile=None), 409)

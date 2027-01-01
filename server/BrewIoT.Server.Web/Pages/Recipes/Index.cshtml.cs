@@ -1,22 +1,19 @@
-using BrewIoT.Shared.Models;
-using Microsoft.AspNetCore.Mvc.RazorPages;
+using BrewIoT.Shared.Models.V1;
+using Microsoft.AspNetCore.Mvc;
 
-namespace BrewIoT.Server.Web.Pages.Recipes
+namespace BrewIoT.Server.Web.Pages.Recipes;
+
+public class IndexModel(OperatorClient api) : ApiPage
 {
-    public class IndexModel : PageModel
+    public VersionSummary[] Items { get; private set; } = [];
+    public int Offset { get; private set; }
+
+    public Task<IActionResult> OnGetAsync(int offset, CancellationToken ct)
     {
-        private readonly DeviceApiClient _deviceApiClient;
-
-        public IndexModel(DeviceApiClient deviceApiClient)
-        {
-            _deviceApiClient = deviceApiClient;
-        }
-
-        public IList<Recipe> Recipe { get;set; } = default!;
-
-        public async Task OnGetAsync()
-        {
-            Recipe = await _deviceApiClient.GetRecipesAsync();
-        }
+        Offset = Math.Max(0, offset);
+        return CallAsync(async () => Items = await api.RecipesAsync(Offset, ct: ct), redirect: false);
     }
+
+    public Task<IActionResult> OnPostCreateAsync(string name, CancellationToken ct) =>
+        CallAsync(() => api.CreateAsync(new RecipeContent { Name = name }, ct));
 }

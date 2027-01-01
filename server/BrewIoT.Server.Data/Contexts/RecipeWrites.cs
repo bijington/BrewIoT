@@ -1,4 +1,3 @@
-using BrewIoT.Server.Recipes;
 using Microsoft.EntityFrameworkCore;
 
 namespace BrewIoT.Server.Data.Contexts;
@@ -42,8 +41,7 @@ public partial class BrewContext
 
     void RejectDirectWrites()
     {
-        if (ChangeTracker.Entries().Any(e => (e.Metadata.ClrType.Namespace == typeof(BeerRecipe).Namespace || e.Metadata.ClrType.Namespace == typeof(Runs.ControllerJob).Namespace)
-            && e.State is EntityState.Added or EntityState.Deleted or EntityState.Modified))
+        if (ChangeTracker.HasChanges())
             throw new InvalidOperationException("Use RecipeStore or RunStore for aggregate changes.");
     }
 }
