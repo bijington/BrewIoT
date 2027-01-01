@@ -95,10 +95,80 @@ class EditorFields(HTMLParser):
             self.active = False
 
 
-def shared_test(test):
-    child = dict(environment, BREWIOT_EDITOR_API=api, BREWIOT_EDITOR_TOKEN=operator)
+def shared_test(test, **settings):
+    child = dict(environment, BREWIOT_EDITOR_API=api, BREWIOT_EDITOR_TOKEN=operator, **settings)
     subprocess.run(["dotnet", "test", str(root / "tests/BrewIoT.Contracts.Tests"), "--no-build",
                     "--filter", "FullyQualifiedName~" + test], env=child, check=True, timeout=60)
+
+
+def jobs(device):
+    def call(path, data=None):
+        req = urllib.request.Request(api + "/api/v1/" + path,
+            json.dumps(data).encode() if data is not None else None,
+            {"Content-Type": "application/json", "Authorization": "Bearer " + operator})
+        with browser.open(req, timeout=10) as response:
+            return json.load(response)
+
+    def wait_report(state):
+        with browser.open(web + "/?handler=Watch&id=" + device, timeout=25) as stream:
+            deadline = time.monotonic() + 25
+            for line in stream:
+                if time.monotonic() > deadline:
+                    break
+                if line.startswith(b"data: "):
+                    view = json.loads(line[6:])
+                    if view["State"].split(" · ")[0] == state and (state == "cancelled" or view["JobId"]):
+                        return view
+        raise AssertionError("No live " + state)
+
+    assert "Signed in as operator" in login(operator)
+    deadline = time.monotonic() + 30
+    while not call(f"devices/{device}/snapshot")["report"]:
+        if time.monotonic() > deadline:
+            raise TimeoutError("No fresh simulator state")
+        time.sleep(0.5)
+
+    step = dict(order=1, name="Main", phase="fermentation", targetC=19, toleranceC=2,
+                controlMode="auto", timingMode="fromStageStart", durationSeconds=1200, stabilisationSeconds=0)
+    draft = call("recipes", dict(name="Cross client", profile=dict(name="Ale", steps=[step])))
+    call("versions/" + draft["id"] + "/publish", dict(concurrencyToken=draft["concurrencyToken"]))
+    for native_start in [True, False]:
+        batch = call("batches", dict(recipeVersionId=draft["id"], batchName="Cross client"))["id"]
+
+        def native(action):
+            shared_test("SharedControlsExchangeWithRazor", BREWIOT_RUN_DEVICE=device,
+                        BREWIOT_RUN_BATCH=batch, BREWIOT_RUN_ACTION=action)
+
+        def submit(command, **fields):
+            return page("/", dict(device=device, batch=batch, command=command,
+                                  __RequestVerificationToken=csrf(page("/")), **fields))
+
+        if native_start:
+            native("start")
+        else:
+            review = submit("check")
+            assert "Confirm start" in review and "Main" in review
+            policy = re.search(r'name="policy" value="(\d+)"', review)[1]
+            assert "Request submitted" in submit("start", policy=policy)
+        view = wait_report("running")
+        assert view["Pause"] and view["Batch"] == "Cross client"
+        job = view["JobId"]
+        if native_start:
+            submit("pause", job=job)
+        else:
+            native("pause")
+        assert wait_report("paused")["Resume"]
+        if native_start:
+            native("resume")
+        else:
+            submit("resume", job=job)
+        assert wait_report("running")["Cancel"]
+        if native_start:
+            native("cancel")
+        else:
+            submit("cancel", job=job)
+        assert not wait_report("cancelled")["Cancel"]
+    print("Bidirectional Razor and native client job controls passed", flush=True)
 
 
 def devices():
@@ -191,6 +261,14 @@ with tempfile.TemporaryDirectory(prefix="brew-session-") as directory:
     operator, reader = secrets.token_hex(32), secrets.token_hex(32)
     config = dict(Authentication__OperatorToken=operator, Authentication__ReaderToken=reader,
                   ConnectionStrings__BrewDb="Data Source=" + str(folder / "data.db"))
+    if sys.argv[1:2] == ["--jobs"]:
+        database, mqtt, certs, simulator = sys.argv[2:]
+        assert Path(database).is_file() and Path(database).parent.name.startswith("brewiot-aspire-")
+        config.update(ConnectionStrings__BrewDb="Data Source=" + database, Broker__Endpoint=mqtt,
+                      Broker__Certificates=certs)
+        with serve("Web", web, Operator__Api=api), serve("ApiService", api, **config):
+            jobs(simulator)
+        sys.exit(0)
     with serve("Web", web, Operator__Api=api):
         with serve("ApiService", api, **config):
             req = urllib.request.Request(api + "/api/v1/devices",
@@ -204,13 +282,14 @@ with tempfile.TemporaryDirectory(prefix="brew-session-") as directory:
             assert "rejected" in login(secrets.token_hex(32))
             home = login(reader)
             assert "Test vessel" in home and "Signed in as reader" in home
+            assert "Check before start" not in home and "Cancel job" not in home
             assert "Sign in to BrewIoT" in page("/Recipes")
             assert "Sign in to BrewIoT" in page("/Devices")
             assert any(c.name == "__Host-BrewIoT" and c.secure and (c.has_nonstandard_attr("HttpOnly") or c.has_nonstandard_attr("httponly")) for c in jar)
             stream = browser.open(web + "/?handler=Watch&id=" + device, timeout=35)
-            assert stream.readline().strip() == b"data: Offline"
+            assert json.loads(stream.readline().removeprefix(b"data: "))["State"] == "Offline"
             stream.readline()
-            assert stream.readline().strip() == b"data: Offline"  # Hub stream, after HTTP snapshot
+            assert json.loads(stream.readline().removeprefix(b"data: "))["State"] == "Offline"  # Hub stream, after HTTP snapshot
             stream.readline()
         with stream:
             assert b"Reconnecting" in stream.readline()
@@ -218,7 +297,7 @@ with tempfile.TemporaryDirectory(prefix="brew-session-") as directory:
             with serve("ApiService", api, **config):
                 for _ in range(8):
                     data = stream.readline()
-                    if data.strip() == b"data: Offline":
+                    if data.startswith(b"data: ") and json.loads(data[6:])["State"] == "Offline":
                         break
                 else:
                     raise AssertionError("No fresh snapshot after API restart")
@@ -227,6 +306,13 @@ with tempfile.TemporaryDirectory(prefix="brew-session-") as directory:
                 assert "Sign in to BrewIoT" in page("/")
                 assert "Signed in as operator" in login(operator)
                 recipes()
+                dashboard = page("/")
+                assert "Check before start" in dashboard and "Cancel job" in dashboard
+                batch = re.search(r'id="batch".*?<option value="([^"]+)"', dashboard, re.S)[1]
+                fields = dict(device=device, batch=batch, command="check")
+                page("/", fields, 400)
+                result = page("/", dict(fields, __RequestVerificationToken=csrf(dashboard)))
+                assert "Controller offline" in result and "Confirm start" not in result
                 devices()
     untrusted = folder / "untrusted.pem"
     badkey = folder / "untrusted.key"

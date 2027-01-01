@@ -62,6 +62,12 @@ public partial class RecipeTests
         await State(revision: 2);
         await Assert.ThrowsAsync<ControllerUnavailableException>(Start);
         await State();
+        await store.StartAsync(device, batch.Id, connection, default, 1, preflight: true);
+        Assert.Empty(await db.Set<ControllerJob>().ToListAsync());
+        Assert.Empty(await db.Set<ActiveDeviceJob>().ToListAsync());
+        Assert.Empty(await db.Set<OutboxCommand>().ToListAsync());
+        await Assert.ThrowsAsync<ControllerUnavailableException>(() =>
+            store.StartAsync(device, batch.Id, connection, default, 2));
         var before = await Start();
         await store.ControlAsync(device, before.Id, "cancelJob", connection, default);
         Assert.Empty(await db.Set<ActiveDeviceJob>().ToListAsync());

@@ -9,7 +9,10 @@ public static class Monitoring
 }
 
 public sealed record DeviceSnapshot(Guid DeviceId, bool Online, DateTimeOffset? LastSeenUtc,
-    Guid? ActiveJobId, string? RequestedState, ReportDto? Report, SampleDto? Latest);
+    Guid? ActiveJobId, string? RequestedState, ReportDto? Report, SampleDto? Latest, RunProgress? Run = null);
+
+public sealed record RunProgress(Guid JobId, string Batch, string? Stage, int? Order, long? DurationSeconds,
+    decimal? TargetC, JobCommandDto? Command);
 
 public sealed record ReportDto(Guid BootId, long Sequence, DateTimeOffset Timestamp, string Status,
     Guid? JobId, Guid? StageId, long AccumulatedHoldSeconds, long FaultFlags, int? PolicyRevision, string? StagePhase = null);

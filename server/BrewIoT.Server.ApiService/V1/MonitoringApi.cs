@@ -93,8 +93,26 @@ internal sealed class Snapshots(IDbContextFactory<BrewContext> factory, TimeProv
             report = new(state.BootId, state.Sequence, state.Timestamp, state.Status, state.JobId, state.StageId,
                 state.AccumulatedHoldSeconds, state.FaultFlags, state.PolicyRevision, state.StagePhase);
         }
+        RunProgress? progress = null;
+        if ((row.Job ?? report?.JobId) is Guid jobId)
+        {
+            var batch = await (from job in db.Set<ControllerJob>()
+                               join b in db.Set<BrewBatch>() on job.BatchId equals b.Id
+                               where job.Id == jobId && job.DeviceId == id
+                               select b.BatchName).SingleOrDefaultAsync(ct);
+            if (batch != null)
+            {
+                var stageId = report?.JobId == jobId ? report.StageId : null;
+                var stage = await (from s in db.Set<RunStage>()
+                                   join step in db.Set<Recipes.FermentationStep>() on s.SourceStepId equals step.Id
+                                   where s.JobId == jobId && s.Id == stageId
+                                   select new { s.Order, step.Name, step.DurationSeconds, step.TargetC }).SingleOrDefaultAsync(ct);
+                progress = new(jobId, batch, stage?.Name, stage?.Order, stage?.DurationSeconds, stage?.TargetC,
+                    await OperatorApi.LatestCommand(db, jobId, ct));
+            }
+        }
         return new(id, online, row.LastSeenUtc, row.Job, row.Intent?.ToString(), report,
-            latest == null ? null : OperatorApi.Sample(latest));
+            latest == null ? null : OperatorApi.Sample(latest), progress);
     }
 }
 

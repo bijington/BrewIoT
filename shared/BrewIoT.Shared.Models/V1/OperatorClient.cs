@@ -116,8 +116,12 @@ public sealed class OperatorClient(HttpClient http)
     public Task<PolicyDto> RequestPolicyAsync(Guid id, PolicyEdit input, CancellationToken ct = default) =>
         Send(HttpMethod.Put, $"devices/{id}/policy", input, Json.PolicyEdit, Json.PolicyDto, ct);
 
-    public Task<JobDto> StartAsync(StartJobRequest input, CancellationToken ct = default) =>
-        Send(HttpMethod.Post, "jobs", input, Json.StartJobRequest, Json.JobDto, ct);
+    public Task PreflightAsync(StartJobRequest input, int expectedPolicy, CancellationToken ct) =>
+        SendEmpty(HttpMethod.Post, $"jobs/preflight?expectedPolicy={expectedPolicy}",
+            JsonContent.Create(input, Json.StartJobRequest), ct);
+
+    public Task<JobDto> StartAsync(StartJobRequest input, int expectedPolicy, CancellationToken ct) =>
+        Send(HttpMethod.Post, $"jobs?expectedPolicy={expectedPolicy}", input, Json.StartJobRequest, Json.JobDto, ct);
 
     public Task<JobDto> JobAsync(Guid id, CancellationToken ct = default) => Get($"jobs/{id}", Json.JobDto, ct);
 

@@ -152,6 +152,10 @@ else
                 }
                 @if (Model.Offset > 0) { <a asp-route-id="@current.Id" asp-route-offset="@(Model.Offset - 20)">Previous</a> }
                 @if (Model.Batches.Length == 20) { <a asp-route-id="@current.Id" asp-route-offset="@(Model.Offset + 20)">Next</a> }
+                @if (batch != null && User.IsInRole("Operator"))
+                {
+                    <a asp-page="/Index" asp-route-batch="@batch.Id">Open on dashboard →</a>
+                }
                 @if (batch != null) { <a asp-route-id="@current.Id">New batch</a> }
                 <form method="post" asp-page-handler="Manage" class="rowline">
                     <input type="hidden" name="id" value="@current.Id"/>

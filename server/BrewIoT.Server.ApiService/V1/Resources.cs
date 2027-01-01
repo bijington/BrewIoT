@@ -68,6 +68,13 @@ internal static partial class OperatorApi
             await store.ArchiveBatchAsync(id, ct, version);
             return Results.NoContent();
         });
+        write.MapPost("/jobs/preflight", async (StartJobRequest input, int expectedPolicy, DispatchStore store,
+            IServiceProvider services, CancellationToken ct) =>
+        {
+            await store.StartAsync(input.DeviceId, input.BatchId, services.GetService<BrokerConnection>()?.Connection,
+                ct, expectedPolicy, preflight: true);
+            return Results.NoContent();
+        });
         write.MapPost("/jobs", StartJob);
         api.MapGet("/jobs/{id:guid}", JobView);
         foreach (var (route, type) in new[] { ("pause", "pauseJob"), ("resume", "resumeJob"),
@@ -116,18 +123,26 @@ internal static partial class OperatorApi
     {
         var job = await db.Set<ControllerJob>().FindAsync([id], ct) ?? throw new KeyNotFoundException();
         var stages = await db.Set<RunStage>().Where(s => s.JobId == id).OrderBy(s => s.Order).ToListAsync(ct);
-        var command = await db.Set<OutboxCommand>().Where(c => c.JobId == id)
-            .OrderByDescending(c => c.CreatedUtc).FirstOrDefaultAsync(ct);
+        var command = await LatestCommand(db, id, ct);
         return new(job.Id, job.BatchId, job.RecipeVersionId, job.DeviceId, job.DevicePolicyRevision,
             Code(job.RequestedState), job.ReportedState is { } reported ? Code(reported) : null,
             job.CreatedUtc, job.AcceptedUtc, job.StartedUtc, job.FinishedUtc, job.TerminalReason,
             stages.Select(s => new JobStageDto(s.Id, s.Order, s.SourceStepId, Code(s.Status),
                 s.StartedUtc, s.CompletedUtc, s.AccumulatedHoldSeconds)).ToArray(),
-            command == null ? null : new(command.CommandId, command.Type, Code(command.Status),
-                command.AcknowledgedUtc, command.RejectionReason));
+            command);
     }
 
-    static async Task<IResult> StartJob(StartJobRequest input, BrewContext db, DispatchStore store,
+    internal static async Task<JobCommandDto?> LatestCommand(BrewContext db, Guid id, CancellationToken ct)
+    {
+        var command = await db.Set<OutboxCommand>().Where(c => c.JobId == id)
+            .OrderByDescending(c => c.CreatedUtc).ThenByDescending(c => c.CommandId)
+            .Select(c => new { c.CommandId, c.Type, c.Status, c.AcknowledgedUtc, c.RejectionReason })
+            .FirstOrDefaultAsync(ct);
+        return command == null ? null : new(command.CommandId, command.Type, Code(command.Status),
+            command.AcknowledgedUtc, command.RejectionReason);
+    }
+
+    static async Task<IResult> StartJob(StartJobRequest input, int? expectedPolicy, BrewContext db, DispatchStore store,
         IServiceProvider services, CancellationToken ct)
     {
         var batch = await db.Set<BrewBatch>().FindAsync([input.BatchId], ct);
@@ -137,7 +152,7 @@ internal static partial class OperatorApi
             throw new ArgumentException("Select an open batch with a published fermentation profile.");
         if (!await db.Set<Controller>().AnyAsync(d => d.Id == input.DeviceId && d.ArchivedUtc == null, ct))
             throw new ArgumentException("Select a registered device.");
-        var job = await store.StartAsync(input.DeviceId, input.BatchId, services.GetService<BrokerConnection>()?.Connection, ct);
+        var job = await store.StartAsync(input.DeviceId, input.BatchId, services.GetService<BrokerConnection>()?.Connection, ct, expectedPolicy);
         return Results.Accepted($"/api/v1/jobs/{job.Id}", await JobView(job.Id, db, ct));
     }
 }

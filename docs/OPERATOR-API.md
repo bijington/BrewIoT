@@ -30,6 +30,7 @@ Both roles can read. Writes require Operator. Lists take offset (default 0), lim
 | GET, POST /devices | List or register a controller with unconfirmed Pause policy. The nullable capabilities field contains the last validated platform, firmware, heat/cool flags and temperature bounds. |
 | GET, PUT, DELETE /devices/{id} | Read, rename or archive |
 | GET, PUT /devices/{id}/policy | Latest request and last acknowledged revision, or request a new revision. The nullable commandStatus describes delivery of the latest request. Compare lastAcknowledgedRevision with the fresh snapshot report policyRevision. Offline reports are unknown. Protocol 1 is required for changes. |
+| POST /jobs/preflight?expectedPolicy=N | Check the selected device and batch against fresh state, leases, policy and capabilities. Returns 204 without saving a job or command. |
 | POST /jobs | Submit deviceId and batchId. Returns 202, a job DTO and its Location. |
 | GET /jobs/{id} | Read requested and reported state, ordered stages, latest command decision and UTC timestamps. |
 | POST /jobs/{id}/pause or /resume | Request a transition for the live running or paused job. |
@@ -37,6 +38,8 @@ Both roles can read. Writes require Operator. Lists take offset (default 0), lim
 | POST /jobs/{id}/reset-fault | Acknowledge this specific faulted job and request local recovery checks. |
 
 See [policy delivery and timeout limits](DEVICE-MQTT.md#offline-behaviour--biot-019) for interpreting pending, acknowledged and installed revisions.
+
+The operator clients pass the reviewed revision as `expectedPolicy` on POST /jobs. The API compares it under the device lock. A change returns 409. The body still contains only deviceId and batchId.
 
 Supply the current concurrencyToken on recipe and policy mutations. Batch and device edits take version, including zero for a new record. DELETE takes version in the query string. Refresh on 409. Bad JSON returns 400, missing credentials 401, insufficient role 403, missing reads 404 and invalid values 422. Publication alone never makes a batch executable.
 

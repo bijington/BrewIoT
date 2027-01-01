@@ -1,23 +1,34 @@
 const controller = document.getElementById("controller");
-const live = document.getElementById("live");
+const field = id => document.getElementById(id);
+function render(data) {
+    for (const key of ["State", "Batch", "Stage", "Temperatures", "Outputs", "Command"])
+        field(key).textContent = data[key] || "";
+    if (!field("JobId")) return;
+    field("JobId").value = data.JobId || "";
+    for (const key of ["Pause", "Resume", "Cancel"]) field(key).disabled = !data[key];
+}
+field("job").addEventListener("submit", event => {
+    if (event.submitter?.value === "cancel" && !confirm("Request cancellation? Offline controllers may continue until they reconnect."))
+        event.preventDefault();
+});
 let stream, watchdog;
 function subscribe() {
     clearTimeout(watchdog);
     stream?.close();
-    live.textContent = stream ? "Stale · Reconnecting" : "Connecting…";
+    render({State: stream ? "Stale · Reconnecting" : "Connecting…"});
     const current = new EventSource("/?handler=Watch&id=" + encodeURIComponent(controller.value));
     stream = current;
     current.onmessage = event => {
         if (stream !== current) return;
         clearTimeout(watchdog);
-        live.textContent = event.data;
+        render(JSON.parse(event.data));
         watchdog = setTimeout(subscribe, 25000);
     };
     current.onerror = () => {
         if (stream !== current) return;
         clearTimeout(watchdog);
-        live.textContent = current.readyState === EventSource.CLOSED
-            ? "Stale · Sign in again" : "Stale · Reconnecting";
+        render({State: current.readyState === EventSource.CLOSED
+            ? "Stale · Sign in again" : "Stale · Reconnecting"});
     };
 }
 controller.addEventListener("change", subscribe);

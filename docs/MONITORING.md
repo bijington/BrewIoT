@@ -16,7 +16,7 @@ Use [reader or operator credentials](OPERATOR-API.md) in the Authorization heade
 
 | GET path under /api/v1 | Behaviour |
 | --- | --- |
-| devices/{id}/snapshot | Presence, last seen, active lease, requested state, fresh device report and most recent historical sample |
+| devices/{id}/snapshot | Presence, last seen, active lease, requested state, fresh device report, most recent historical sample and run summary (batch, current stage, hold duration, target and latest command acknowledgement) |
 | devices/{id}/readings | UTC from inclusive and to exclusive, at most one day, ordered by sample time and ID |
 | devices/{id}/buckets | Same range semantics, minutes of 1, 5, 15, 60, 360 or 1440, at most 90 days, 1,000 buckets and one million input samples |
 | jobs/{id}/events | Event ID, device, job, boot, sequence, event type and timestamps, ordered by occurrence and ID |

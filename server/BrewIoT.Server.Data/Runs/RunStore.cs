@@ -188,13 +188,16 @@ public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvide
         QueueAsync(deviceId, batchId, installedRevision, commandId, expiresUtc, null, default, ct);
 
     internal async Task<ControllerJob> QueueAsync(Guid deviceId, Guid batchId, int? installedRevision,
-        Guid commandId, DateTimeOffset expiresUtc, Guid? connection, TimeSpan timeout, CancellationToken ct)
+        Guid commandId, DateTimeOffset expiresUtc, Guid? connection, TimeSpan timeout, CancellationToken ct,
+        int? expectedPolicy = null, bool preflight = false)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await LockIdleDevice(db, deviceId, ct);
         var batch = await LockBatch(db, batchId, ct);
         var policy = await Latest(db, deviceId, ct);
+        if (expectedPolicy.HasValue && policy.RevisionNumber != expectedPolicy)
+            throw new ControllerUnavailableException();
         var device = await db.Set<Controller>().SingleAsync(d => d.Id == deviceId, ct);
         Wire.Capabilities? capabilities = null;
         if (installedRevision == null)
@@ -206,7 +209,8 @@ public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvide
             installedRevision = state.PolicyRevision;
             capabilities = ReadCapabilities(device);
         }
-        if (batch.Status == BatchStatus.Completed || policy.RevisionNumber != installedRevision ||
+        if (batch.Status == BatchStatus.Completed) throw new BatchUnavailableException();
+        if (policy.RevisionNumber != installedRevision ||
             policy.AcknowledgedUtc == null || device.ProtocolVersion != 1)
             throw new InvalidOperationException("Batch, protocol or policy is not ready.");
 
@@ -228,6 +232,8 @@ public sealed class RunStore(IDbContextFactory<BrewContext> factory, TimeProvide
         }
         var job = new ControllerJob(id, batchId, deviceId, version.Id, profile.Id, payload, policy.RevisionNumber,
             RequestedState.DispatchPending, null, now, Guid.NewGuid());
+        // Disposing the transaction rolls back the lock updates. Never enqueue a preview.
+        if (preflight) return job;
         db.Add(job);
         using var snapshot = JsonDocument.Parse(payload);
         foreach (var step in profile.Steps)

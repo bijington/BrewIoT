@@ -79,6 +79,16 @@ public sealed class StatusPage : ContentPage
     readonly Label status = new() { FontSize = 22 };
     readonly Picker picker = new() { Title = "Select a controller" };
     DeviceDto[] devices = [];
+    readonly Label detail = new();
+    readonly Label notice = new();
+    readonly Picker batches = new() { Title = "Open batch" };
+    readonly Button pause = new() { Text = "Pause", IsEnabled = false };
+    readonly Button resume = new() { Text = "Resume", IsEnabled = false };
+    readonly Button cancel = new() { Text = "Cancel job", IsEnabled = false };
+    readonly Button check = new() { Text = "Check before start" };
+    BatchDto[] choices = [];
+    Guid? jobId;
+    bool sending;
     CancellationTokenSource? active;
 
     public StatusPage(ClientSession session)
@@ -86,15 +96,28 @@ public sealed class StatusPage : ContentPage
         this.session = session;
         var logout = new Button { Text = "Sign out and forget" };
         var refresh = new Button { Text = "Refresh controllers" };
-        Content = new VerticalStackLayout
+        var panel = new VerticalStackLayout
         {
-            Padding = 24, Spacing = 18, Children =
+            Padding = 20, Spacing = 12, Children =
             {
                 new Label { Text = "Controller status", FontSize = 28, FontAttributes = FontAttributes.Bold },
                 new Label { Text = session.CanOperate ? "Operator" : "Reader" },
-                picker, status, refresh, logout
+                picker, status, detail, notice
             }
         };
+        if (session.CanOperate)
+        {
+            panel.Add(new FlexLayout { Wrap = Microsoft.Maui.Layouts.FlexWrap.Wrap, Children = { pause, resume, cancel } });
+            panel.Add(batches);
+            panel.Add(check);
+            pause.Clicked += async (_, _) => await SendAsync("pause");
+            resume.Clicked += async (_, _) => await SendAsync("resume");
+            cancel.Clicked += async (_, _) => await SendAsync("cancel");
+            check.Clicked += async (_, _) => await SendAsync("check");
+        }
+        panel.Add(refresh);
+        panel.Add(logout);
+        Content = new ScrollView { Content = panel };
         refresh.Clicked += async (_, _) => await WatchAsync(true);
         picker.SelectedIndexChanged += async (_, _) =>
         {
@@ -107,6 +130,55 @@ public sealed class StatusPage : ContentPage
             catch (Exception) { status.Text = "Could not clear secure storage. Retry sign out."; return; }
             if (Window != null) Window.Page = new ConnectionPage(session, false);
         };
+    }
+
+    void Show(JobDashboard view)
+    {
+        status.Text = view.State;
+        detail.Text = string.Join("\n", new[] { view.Batch, view.Stage, view.Temperatures, view.Outputs, view.Command }
+            .Where(s => s.Length > 0));
+        jobId = view.JobId;
+        pause.IsEnabled = view.Pause;
+        resume.IsEnabled = view.Resume;
+        cancel.IsEnabled = view.Cancel;
+    }
+
+    async Task SendAsync(string action)
+    {
+        if (sending || !session.CanOperate || session.Connection is not { } connection ||
+            active is not { } subscription || picker.SelectedIndex < 0) return;
+        var device = devices[picker.SelectedIndex].Id;
+        var ct = subscription.Token;
+        var job = jobId;
+        sending = true;
+        notice.Text = "";
+        try
+        {
+            if (action == "check")
+            {
+                if (batches.SelectedIndex < 0) { notice.Text = "Choose an open batch first."; return; }
+                var batch = choices[batches.SelectedIndex].Id;
+                var review = await StartReview.CheckAsync(connection.Client, device, batch, ct);
+                ct.ThrowIfCancellationRequested();
+                if (!await DisplayAlertAsync("Confirm fermentation start", review.Summary, "Start", "Back")) return;
+                ct.ThrowIfCancellationRequested();
+                await connection.Client.StartAsync(new(device, batch), review.Policy, ct);
+            }
+            else if (job is Guid id)
+            {
+                if (action == "cancel" && !await DisplayAlertAsync("Request cancellation?",
+                    "An offline controller may continue until it reconnects.", "Request cancellation", "Back")) return;
+                ct.ThrowIfCancellationRequested();
+                await JobDashboard.ControlAsync(connection.Client, id, action, ct);
+            }
+            else return;
+            if (!ct.IsCancellationRequested) notice.Text = "Request submitted. Check the controller report for execution.";
+        }
+        catch (Exception ex) when (ex is ArgumentException or HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            if (!ct.IsCancellationRequested) notice.Text = JobDashboard.Error(ex);
+        }
+        finally { sending = false; }
     }
 
     protected override async void OnAppearing()
@@ -128,28 +200,37 @@ public sealed class StatusPage : ContentPage
         active = current;
         var ct = current.Token;
         if (session.Connection is not { } connection) { active = null; return; }
-        status.Text = "Connecting…";
+        notice.Text = "";
+        Show(JobDashboard.From(new(null, "Connecting…")));
         try
         {
             if (refresh)
             {
+                var selected = picker.SelectedIndex >= 0 ? devices[picker.SelectedIndex].Id : Guid.Empty;
                 var list = await connection.Client.DevicesAsync(limit: 100, ct: ct);
+                if (session.CanOperate)
+                {
+                    var open = await connection.Client.BatchesAsync(limit: 100, ct: ct);
+                    ct.ThrowIfCancellationRequested();
+                    choices = open.Where(b => b.Status != "completed").ToArray();
+                    batches.ItemsSource = choices.Select(b => $"{b.BatchName} · {b.BatchNumber} · {b.CreatedUtc:u}").ToList();
+                }
                 ct.ThrowIfCancellationRequested();
                 devices = list;
                 picker.SelectedIndex = -1;
                 picker.ItemsSource = list.Select(d => d.Name).ToList();
                 if (list.Length == 0) status.Text = "No registered controllers.";
-                else picker.SelectedIndex = 0;
+                else picker.SelectedIndex = Math.Max(0, Array.FindIndex(list, d => d.Id == selected));
                 return;
             }
             var id = devices[picker.SelectedIndex].Id;
             await foreach (var update in connection.WatchAsync(id, ct))
-                if (!ct.IsCancellationRequested) status.Text = update.Message;
+                if (!ct.IsCancellationRequested) Show(JobDashboard.From(update));
         }
         catch (Exception ex) when (ct.IsCancellationRequested || ex is HttpRequestException or
             OperationCanceledException or System.Text.Json.JsonException)
         {
-            if (!ct.IsCancellationRequested) status.Text = OperatorConnection.Describe(ex);
+            if (!ct.IsCancellationRequested) Show(JobDashboard.From(new(null, OperatorConnection.Describe(ex))));
         }
         finally { if (active == current) active = null; }
     }

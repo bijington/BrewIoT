@@ -16,6 +16,12 @@ M5 starts from M4 commit `bd4c3b0`. Both clients use [OperatorConnection](../sha
 3. Confirm the initial Pause setting or choose Continue. Enter the loss threshold in seconds (15–86400). Pause freezes progress with outputs safe until explicit resume. Continue keeps local control within safety limits. Enter a maximum offline duration from the threshold through 2592000 seconds, or deliberately select no limit. Restart always requires recovery.
 4. Request the policy and refresh to compare the requested, acknowledged and currently reported revisions. Offline requests wait for a fresh idle controller. A confirmed revision requires both a durable acknowledgement and a matching fresh report. Resolve active work before editing. If a request expires or is rejected, review settings and request a new revision.
 
+## Run a batch
+
+On Home (web) or Status (MAUI), select a controller and an open batch from a published recipe. The pickers load up to 100 devices and the latest 100 batches. On web you can also open a selected batch from Recipes. Choose **Check before start**, review the controller ID, batch, published revision, offline policy and ordered holds, then confirm. The API checks availability again. Refresh before retrying any request that timed out.
+
+Both roles can monitor. Operators can pause, resume or request cancellation. A command acknowledgement and the controller report are shown separately. Hold remaining uses the reported accumulated hold time. Temperatures and outputs show the sample timestamp and require a matching boot, job and stage. Stale connections clear live details. A device offline from the API can still be running. A cancellation request can remain unconfirmed until the device reconnects. The local stop remains essential.
+
 ## Session behaviour
 
 The API checks each credential and exposes `GET /api/v1/session` with `canOperate`. A client role controls navigation only. The server authorises operations. Plain HTTP API authentication is disabled by default. Only the isolated development harnesses opt into `Authentication__AllowLoopbackHttp` on loopback.
