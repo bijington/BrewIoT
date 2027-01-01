@@ -1,0 +1,60 @@
+# Pi inventory and commissioning plan
+
+**BIOT-026 is partial.** No hardware is confirmed. This plan authorises no wiring, powered checks or use of physical loads. Every pending value blocks approval of the corresponding gate. Record model and manual revision or other evidence alongside each answer. Keep device identifiers and secrets out of source control.
+
+## What the software establishes
+
+At M5 commit `daa7c86b67ff7363b1a5fc8c30b5750489c91367` the [Pi controller](../device/BrewIoT.Device.Pi/Controllers/TemperatureController.cs) opens SPI bus 0, chip select 0 and selects three-wire mode. The PT100 constructor with a 430 Ω reference is commented out. There is no working measurement or output implementation. These clues establish neither the installed sensor nor its calibration.
+
+[Startup](../device/BrewIoT.Device.Pi/Program.cs) resolves an unregistered PiApplication. Its [loop](../device/BrewIoT.Device.Pi/PiApplication.cs) delays five seconds after work. This gives no timing guarantee. BIOT-027 must integrate the [local regulator](REGULATION.md) and verify scheduling independently of telemetry.
+
+Software baseline only, with no Pi execution or physical tests:
+
+- `dotnet build device/BrewIoT.Device.Pi -r linux-arm64` passed with zero warnings or errors.
+- `dotnet test tests/BrewIoT.Contracts.Tests --filter 'FullyQualifiedName~LocalControllerTests|FullyQualifiedName~ProfileRunnerTests|FullyQualifiedName~DeviceJournalTests'` passed all 47 selected tests.
+
+## Owner record for BIOT-026
+
+| Item | Details to confirm | Value and evidence |
+| --- | --- | --- |
+| Controller | Pi model/revision, OS release, architecture, kernel and available interfaces | Pending |
+| Process probe | Model, RTD type, wire count, accuracy class, range and placement | Pending |
+| Converter | MAX31865 board/revision, actual reference resistance (Ω), tolerance, filter and interface configuration | Pending |
+| Ambient | Model, interface, placement, accuracy and whether loss inhibits control | Pending |
+| Heating | Equipment and driver models, ratings, polarity, inactive state and behaviour on loss of control | Pending |
+| Cooling | Equipment and driver models, compressor presence, ratings, polarity, inactive state and behaviour on loss of control | Pending |
+| Independent protection | Rated cut-out and trip point, electrical protection, enclosure, isolation and interlock review | Pending |
+| Local stop and watchdog | Physical stop, independent inhibition on process hang, reset authority and feedback available | Pending |
+| Review plan | Owner, qualified reviewer and competence, scope, planned review date, evidence location and approval responsibilities | Pending |
+
+For each absent feature record the owner's explicit decision and the reviewed consequence. Close BIOT-026 only after the owner confirms the inventory, limits, criteria and qualified review plan with a date and evidence reference. Resolve any conflicts before starting BIOT-027.
+
+### Limits to agree before implementation
+
+| Quantity | Required record | Approved values and source |
+| --- | --- | --- |
+| Temperature | Valid reading interval and permitted targets (°C), alarm and independent trip thresholds (°C) | Pending |
+| Calibration | Per probe, reference instrument and uncertainty, test points across operating range, maximum absolute error and drift (°C), recheck interval | Pending |
+| Control | Sample period, maximum jitter, sample lifetime, loop timeout, independent watchdog timeout (ms) | Pending |
+| Stop | Maximum time to independently observed inactive state (ms) per fault, stop and watchdog scenario | Pending |
+| Heater | Minimum on and off (s), maximum continuous on (s), duty (%) and window (s), restart restrictions | Pending |
+| Cooler | Minimum on and off (s), maximum continuous on (s), duty (%) and window (s), restart restrictions | Pending |
+| Thermal trial | Test medium, volume (L), ambient range, profile, settling time, tracking band, peak overshoot/undershoot (°C), hold duration | Pending |
+
+The regulator shares one minimum on/off pair across directions. Check both equipment specifications before relying on it. If timing or duty requirements cannot be represented, keep that output disabled and resolve the gap in BIOT-027. A demand fraction does not establish a physical duty cycle. Never rapidly PWM a compressor. Safety shutdown takes priority over minimum run time.
+
+## Evidence required at later gates
+
+Follow [specification §9](SPECIFICATION.md#9-physical-control-and-safety-p0-release-gate). Obtain qualified review of the proposed bench setup and operator approval before powered testing. Use simulation first, then a controlled bench isolated from process loads. Require independent safety sign-off, successful bench evidence and explicit operator approval before any real load.
+
+| Scenario | Pass criteria |
+| --- | --- |
+| Boot, restart, pause, cancellation, completion | Zero unintended active intervals on either output. Restart remains inhibited until authorised recovery and preflight. |
+| Sensor calibration | Record UTC, reference, raw and corrected °C at each agreed point per probe. Absolute corrected error plus measurement uncertainty stays within tolerance. Repeat readings meet the drift limit. |
+| Missing, disconnected, frozen, non-finite, out-of-range or stale sample | Verify the agreed detection method for each fault, including fresh timestamps on a stuck reading. Reject readings at either open range boundary and at the sample lifetime. No stale demand survives a trip. |
+| Direction change and repeated demand | Zero overlap. Timestamped transitions satisfy each approved ordinary run, rest, duty and restart limit. A safety stop cuts short even a minimum run. |
+| Loop stall, process loss, output failure, independent trip | Verify actual inhibition independently within each approved deadline. Record unknown output state as failure. A software acknowledgement alone cannot pass. |
+| API loss, broker loss, blocked telemetry and offline local stop | Both connectivity policies behave as configured within cadence limits. Local stop overrides either policy within deadline and stays latched through reconnect and restart. |
+| BIOT-029 controlled thermal trial | Compare independent readings with the target over time. Settling time and peak excursions meet approved limits, every settled hold sample stays in band for the agreed duration, and no protection limit is breached. |
+
+For each case record UTC date, commit, configuration revision, equipment and instrument references, operator, expected limits, observed worst case with units, trace location and pass/fail. Record deviations and repeat affected tests after changes. Keep failed or missing evidence blocking. Record reviewer and operator decisions, dates and scope separately for bench, thermal trial and release.
