@@ -10,7 +10,7 @@ public static class ProbeDiagnostic
 {
     // One synchronous conversion on the diagnostic thread. Never call from the control loop.
     public static double Read(ControllerSettings settings, Func<SpiConnectionSettings, SpiDevice> open,
-        TimeProvider clock)
+        TimeProvider clock, string oneWireRoot = OneWire.DefaultRoot)
     {
         if (settings.Heating.Mode != OutputMode.Disabled || settings.Cooling.Mode != OutputMode.Disabled)
             throw new InvalidOperationException("Disable heating and cooling before running the probe diagnostic.");
@@ -18,6 +18,24 @@ public static class ProbeDiagnostic
         var limits = settings.CreateLimits();
         var sensor = settings.Sensor;
         sensor.Validate();
+        var started = clock.GetTimestamp();
+        var raw = sensor switch
+        {
+            Max31865Settings rtd => ReadMax31865(rtd, open),
+            Ds18b20Settings digital => OneWire.Read(digital, oneWireRoot),
+            _ => throw new NotSupportedException("Unsupported sensor.")
+        };
+        var corrected = raw + sensor.CalibrationOffsetC;
+        if (!double.IsFinite(raw) || raw <= limits.MinimumC || raw >= limits.MaximumC ||
+            !double.IsFinite(corrected) || corrected <= limits.MinimumC || corrected >= limits.MaximumC)
+            throw new InvalidDataException("Raw or calibrated temperature outside configured limits.");
+        if (clock.GetElapsedTime(started) >= limits.SampleLifetime)
+            throw new InvalidDataException("Probe conversion exceeded the sample lifetime.");
+        return corrected;
+    }
+
+    static double ReadMax31865(Max31865Settings sensor, Func<SpiConnectionSettings, SpiDevice> open)
+    {
         var wires = sensor.WireCount switch
         {
             2 => ResistanceTemperatureDetectorWires.TwoWire,
@@ -38,7 +56,6 @@ public static class ProbeDiagnostic
             sensor.FilterHz == 50 ? ConversionFilterMode.Filter50Hz : ConversionFilterMode.Filter60Hz,
             shouldDispose: false);
 
-        var started = clock.GetTimestamp();
         var raw = converter.Temperature.DegreesCelsius;
         // Read back configuration and both RTD bytes. The binding discards the RTD fault bit.
         // After a one-shot only the wire mode and line filter should remain set.
@@ -52,12 +69,6 @@ public static class ProbeDiagnostic
             faults.ResistanceTemperatureDetectorLow || faults.OverUnderVoltage)
             throw new InvalidDataException("MAX31865 reported a probe, reference or voltage fault.");
 
-        var corrected = raw + sensor.CalibrationOffsetC;
-        if (!double.IsFinite(raw) || raw <= limits.MinimumC || raw >= limits.MaximumC ||
-            !double.IsFinite(corrected) || corrected <= limits.MinimumC || corrected >= limits.MaximumC)
-            throw new InvalidDataException("Raw or calibrated temperature outside configured limits.");
-        if (clock.GetElapsedTime(started) >= limits.SampleLifetime)
-            throw new InvalidDataException("Probe conversion exceeded the sample lifetime.");
-        return corrected;
+        return raw;
     }
 }

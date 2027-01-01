@@ -6,7 +6,7 @@ namespace BrewIoT.Device.Pi.Tests;
 
 public sealed class ProbeDiagnosticTests
 {
-    static ControllerSettings Settings() => new(new("Pt100", 3, 430, 1, 2, 50, 0.25),
+    static ControllerSettings Settings() => new(new Max31865Settings("Pt100", 3, 430, 1, 2, 50, 0.25),
         new(), new(), 0, 0, new(-5, 40, 5, 10));
 
     [Theory]
@@ -19,7 +19,7 @@ public sealed class ProbeDiagnosticTests
     public void ReadsCalibratedTemperature(string probe, int wires, int reference, int filter)
     {
         var settings = Settings();
-        var sensor = settings.Sensor with { Probe = probe, WireCount = wires, ReferenceResistanceOhms = reference, FilterHz = filter };
+        var sensor = ((Max31865Settings)settings.Sensor) with { Probe = probe, WireCount = wires, ReferenceResistanceOhms = reference, FilterHz = filter };
         // Approximate RTD resistance at 20 °C for each nominal resistance.
         var resistance = probe == "Pt100" ? 107.79 : 1077.9;
         var spi = new FakeSpi { Code = (int)Math.Round(32768 * resistance / reference) };
@@ -57,7 +57,7 @@ public sealed class ProbeDiagnosticTests
         var settings = Settings();
         SpiDevice Unexpected(SpiConnectionSettings _) => throw new Xunit.Sdk.XunitException("Unexpected SPI access");
         Assert.Throws<ArgumentException>(() => ProbeDiagnostic.Read(settings with
-            { Sensor = settings.Sensor with { FilterHz = 45 } }, Unexpected, TimeProvider.System));
+            { Sensor = ((Max31865Settings)settings.Sensor) with { FilterHz = 45 } }, Unexpected, TimeProvider.System));
         settings.Cooling.Mode = Core.OutputMode.OnOff;
         Assert.Throws<InvalidOperationException>(() => ProbeDiagnostic.Read(settings, Unexpected, TimeProvider.System));
     }

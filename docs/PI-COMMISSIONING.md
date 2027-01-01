@@ -8,7 +8,7 @@ The example temperature and timing limits exercise simulation only. All physical
 
 ### Single probe diagnostic
 
-BIOT-027 adds a standalone [MAX31865 diagnostic](../device/BrewIoT.Device.Pi/ProbeDiagnostic.cs) in place of the unused Pi loop. This does not start the regulator, broker or actuator drivers. The shared runtime still needs a scheduled sensor producer before physical control.
+BIOT-027 adds a standalone [probe diagnostic](../device/BrewIoT.Device.Pi/ProbeDiagnostic.cs) in place of the unused Pi loop. This does not start the regulator, broker or actuator drivers. The shared runtime still needs a scheduled sensor producer before physical control.
 
 Offline checks from the repository root:
 
@@ -17,9 +17,23 @@ dotnet test tests/BrewIoT.Device.Pi.Tests
 dotnet run --project device/BrewIoT.Device.Pi -- --check device/BrewIoT.Device.Pi/appsettings.example.json
 ```
 
-The example is illustrative. Confirm the probe, wire count, board reference resistance, SPI bus and chip select, calibration, limits and required FilterHz (50 or 60) in a private settings file. Older files must add FilterHz. Both outputs must be Disabled.
+Select one sensor in a private copy of the example. Both outputs must be Disabled for a measurement. Existing settings files need an explicit Sensor.Type. Confirm calibration and limits for the selected probe. Only use the following hardware commands on a reviewed, operator-approved sensor bench with physical loads isolated.
 
-**For a reviewed, operator-approved sensor-only bench with physical loads isolated**, the command on the target is `dotnet BrewIoT.Device.Pi.dll --read-probe appsettings.json`. It writes configuration to the converter, requests one conversion, checks the result and exits. It never switches a heater, cooler or fan. The diagnostic checks configuration readback, conversion completion, the RTD fault bit and fault register against the [MAX31865 register definitions](https://www.analog.com/media/en/technical-documentation/data-sheets/MAX31865.pdf). It rejects expired samples and checks both raw and offset-corrected values against the configured open temperature interval.
+**MAX31865** uses `"Type": "MAX31865"` as in the example. Confirm probe type, wire count, reference resistance, SPI bus and chip select, and FilterHz (50 or 60). The diagnostic configures the converter for one conversion and checks configuration readback, completion, the RTD fault bit and fault register against the [MAX31865 register definitions](https://www.analog.com/media/en/technical-documentation/data-sheets/MAX31865.pdf).
+
+**DS18B20** uses the [Linux 1-Wire driver](https://docs.kernel.org/w1/slaves/w1_therm.html). Enable [1-Wire in Raspberry Pi OS](https://www.raspberrypi.com/documentation/computers/configuration.html) and run `dotnet BrewIoT.Device.Pi.dll --list-probes` on the Pi. This lists detected family 28 IDs without choosing a sensor. Replace the entire Sensor object with the following and substitute the exact discovered ID for the placeholder. Keep IDs out of source control.
+
+```json
+{
+  "Sensor": {
+    "Type": "DS18B20",
+    "DeviceId": "28-xxxxxxxxxxxx",
+    "CalibrationOffsetC": 0
+  }
+}
+```
+
+For either option, run `dotnet BrewIoT.Device.Pi.dll --check appsettings.json` to validate offline. Then `dotnet BrewIoT.Device.Pi.dll --read-probe appsettings.json` requests one conversion. Neither command switches a heater, cooler or fan. The 1-Wire path reads only the selected w1_slave file, requires a successful kernel CRC check and rejects values outside the [DS18B20 range](https://www.analog.com/en/products/ds18b20.html). A missing device fails the command. Both sensor paths reject expired samples and check raw and corrected temperatures against the configured open interval.
 
 Success prints one calibrated °C value and exits 0. Invalid invocation exits 2. A rejected configuration, SPI error or failed measurement exits 1. Record the reading against an independent reference before relying on calibration. A successful conversion alone cannot establish the correct board or probe selection.
 
@@ -30,7 +44,7 @@ Software baseline only, with no Pi execution or physical tests:
 
 ## Owner record for BIOT-026
 
-Owner report, 2027-01-01. The deployment file selects one probe and matching converter at a time. No simultaneous second probe or ambient role is assumed. Record the actual reference resistor and wire count for each pair separately. Keep both outputs disabled until the reviewer confirms each relay against its intended load.
+Owner report, 2027-01-01. The deployment file selects one probe at a time. The owner also has 1-Wire probes, with exact models still to confirm. No simultaneous second probe or ambient role is assumed. Record the actual reference resistor and wire count for each pair separately. Keep both outputs disabled until the reviewer confirms each relay against its intended load.
 
 | Item | Details to confirm | Value and evidence |
 | --- | --- | --- |

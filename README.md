@@ -63,7 +63,7 @@ dotnet build device/BrewIoT.Device.Pi -r linux-arm64
 
 The smoke test starts the Debug API with a new SQLite database and verifies authenticated v1 operations and a restored backup. See [database setup](docs/DATABASE.md) and [operator access](docs/OPERATOR-API.md).
 
-The Pi command only cross-compiles. Do not use the current controller with physical loads. The [deployment settings](docs/REGULATION.md#deployment-settings) can be checked locally and exercised in simulation. The [MAX31865 diagnostic](docs/PI-COMMISSIONING.md#single-probe-diagnostic) is separate from control. Actuator adapters remain outstanding. See the [Pi inventory and commissioning plan](docs/PI-COMMISSIONING.md).
+The Pi command only cross-compiles. Do not use the current controller with physical loads. The [deployment settings](docs/REGULATION.md#deployment-settings) can be checked locally and exercised in simulation. The [MAX31865 and DS18B20 diagnostic](docs/PI-COMMISSIONING.md#single-probe-diagnostic) is separate from control. Actuator adapters remain outstanding. See the [Pi inventory and commissioning plan](docs/PI-COMMISSIONING.md).
 
 ## MAUI
 

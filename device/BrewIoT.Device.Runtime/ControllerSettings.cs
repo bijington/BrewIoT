@@ -4,7 +4,7 @@ using BrewIoT.Device.Core;
 
 namespace BrewIoT.Device.Runtime;
 
-public sealed record ControllerSettings(Max31865Settings Sensor, OutputSettings Heating, OutputSettings Cooling,
+public sealed record ControllerSettings(SensorSettings Sensor, OutputSettings Heating, OutputSettings Cooling,
     int MinimumOnSeconds, int MinimumOffSeconds, SafetySettings Safety)
 {
     public ControlLimits CreateLimits()
@@ -23,6 +23,7 @@ public sealed record ControllerSettings(Max31865Settings Sensor, OutputSettings 
         var options = new JsonSerializerOptions
         {
             UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+            AllowOutOfOrderMetadataProperties = true,
             AllowDuplicateProperties = false,
             RespectRequiredConstructorParameters = true,
             Converters = { new JsonStringEnumConverter<OutputMode>(allowIntegerValues: false) }
@@ -40,10 +41,30 @@ public sealed record ControllerSettings(Max31865Settings Sensor, OutputSettings 
 
 public sealed record SafetySettings(double MinimumC, double MaximumC, int SampleLifetimeSeconds, int WatchdogTimeoutSeconds);
 
-public sealed record Max31865Settings(string Probe, int WireCount, double ReferenceResistanceOhms,
-    int SpiBus, int ChipSelect, int FilterHz, double CalibrationOffsetC)
+[JsonPolymorphic(TypeDiscriminatorPropertyName = "Type")]
+[JsonDerivedType(typeof(Max31865Settings), "MAX31865")]
+[JsonDerivedType(typeof(Ds18b20Settings), "DS18B20")]
+public abstract record SensorSettings(double CalibrationOffsetC)
 {
-    public void Validate()
+    public abstract void Validate();
+}
+
+public sealed record Ds18b20Settings(string DeviceId, double CalibrationOffsetC) : SensorSettings(CalibrationOffsetC)
+{
+    public static bool IsDeviceId(string? id) => id is { Length: 15 } &&
+        id.StartsWith("28-", StringComparison.Ordinal) && id.AsSpan(3).IndexOfAnyExcept("0123456789abcdef") < 0;
+
+    public override void Validate()
+    {
+        if (!IsDeviceId(DeviceId) || !double.IsFinite(CalibrationOffsetC))
+            throw new ArgumentException("DS18B20 requires a discovered 28- device ID and finite calibration offset.");
+    }
+}
+
+public sealed record Max31865Settings(string Probe, int WireCount, double ReferenceResistanceOhms,
+    int SpiBus, int ChipSelect, int FilterHz, double CalibrationOffsetC) : SensorSettings(CalibrationOffsetC)
+{
+    public override void Validate()
     {
         if (Probe is not ("Pt100" or "Pt1000") || WireCount is not (2 or 3 or 4) ||
             !double.IsFinite(ReferenceResistanceOhms) || ReferenceResistanceOhms <= 0 ||
