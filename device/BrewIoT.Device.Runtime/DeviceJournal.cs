@@ -26,7 +26,7 @@ public sealed partial class ProfileRunner
             var output = (int)decimal.Round(controller.Demand.SignedFraction * 10000m);
             return new(1, device, BootId, ++sampleSequence, controller.Clock.UtcNow, profile?.Command.JobId,
                 profile == null ? null : Current.StageId, liquidC, ambientC, Active ? Current.TargetC : null,
-                Math.Max(0, output), Math.Max(0, -output), (long)(controller.Fault | (savedFault ?? ControlFault.None)));
+                Math.Max(0, output), Math.Max(0, -output), (long)controller.Fault);
         }
     }
     public Guid BootId { get; } = Guid.NewGuid();
@@ -130,12 +130,11 @@ public sealed partial class ProfileRunner
                 "startJob" => Ready && active == null && phase != JobPhase.Faulted && controller.Fault == 0 &&
                     job != profile?.Command.JobId && command.CommandId != profile?.Command.CommandId,
                 "resetFault" => phase == JobPhase.Faulted && Ready && failure != JobFailure.Storage &&
-                    (failure != JobFailure.Control || savedFault != null || controller.Fault != ControlFault.None) &&
-                    ((savedFault ?? ControlFault.None) & ~(ControlFault.InvalidSample | ControlFault.TemperatureLimit)) == 0 &&
+                    (failure != JobFailure.Control || controller.Fault != ControlFault.None) &&
                     controller.TryRecover(),
                 "pauseJob" => Active,
                 "cancelJob" => active != null && phase != JobPhase.Faulted,
-                "resumeJob" => Ready && phase is (JobPhase.Paused or JobPhase.RecoveryRequired),
+                "resumeJob" => Ready && controller.Fault == ControlFault.None && phase is (JobPhase.Paused or JobPhase.RecoveryRequired),
                 _ => false
             };
             if (accepted && command is StartJobCommand candidate)
@@ -159,7 +158,6 @@ public sealed partial class ProfileRunner
                         case "resetFault":
                             phase = JobPhase.Idle;
                             failure = JobFailure.None;
-                            savedFault = null;
                             profile = null;
                             timer = null;
                             index = 0;
@@ -195,7 +193,7 @@ public sealed partial class ProfileRunner
             };
             return new(1, device, BootId, Guid.NewGuid(), ++stateSequence, controller.Clock.UtcNow, status,
                 installed?.RevisionNumber ?? simulationRevision, profile?.Command.JobId, profile == null ? null : Current.StageId,
-                (long)(timer?.Held.TotalSeconds ?? 0), (long)(controller.Fault | (savedFault ?? ControlFault.None)),
+                (long)(timer?.Held.TotalSeconds ?? 0), (long)controller.Fault,
                 phase switch { JobPhase.Holding => "holding", JobPhase.Reaching => "reaching", _ => null });
         }
     }
