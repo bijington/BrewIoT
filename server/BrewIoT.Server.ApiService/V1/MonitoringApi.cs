@@ -93,7 +93,7 @@ internal sealed class Snapshots(IDbContextFactory<BrewContext> factory, TimeProv
             report = new(state.BootId, state.Sequence, state.Timestamp, state.Status, state.JobId, state.StageId,
                 state.AccumulatedHoldSeconds, state.FaultFlags, state.PolicyRevision, state.StagePhase);
         }
-        return new(id, online, row.LastSeenUtc, row.Job, row.Intent?.ToString(), report,
+        return new(id, online, row.LastSeenUtc, row.Job, row.Intent is { } intent ? RecipeMapper.Code(intent) : null, report,
             latest == null ? null : OperatorApi.Sample(latest));
     }
 }

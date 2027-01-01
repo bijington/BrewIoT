@@ -121,7 +121,7 @@ public sealed partial class DispatchStore
                     });
                 }
                 break;
-            case Telemetry t when Live(t.BootId):
+            case Telemetry t when Live(t.BootId) && t.SampledUtc <= now.AddSeconds(5):
                 if (t.Sequence <= contact!.ReadingSequence || !await ReferencesAsync(db, id, t.JobId, t.StageId, ct))
                     return (false, null);
                 contact.ReadingSequence = t.Sequence;

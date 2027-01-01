@@ -21,7 +21,7 @@ public sealed class WorkspaceModel(OperatorClient client) : PageModel
     }
 
     public async Task<IActionResult> OnPostAsync(string action, Guid id, Guid token, string? name,
-        decimal[] temperatures, long[] hours, CancellationToken ct)
+        decimal[] temperatures, long[] seconds, CancellationToken ct)
     {
         try
         {
@@ -63,11 +63,11 @@ public sealed class WorkspaceModel(OperatorClient client) : PageModel
                         break;
                     case "save":
                         var profile = current.Content.Profile ?? throw new ArgumentException();
-                        if (temperatures.Length != profile.Steps.Count || hours.Length != profile.Steps.Count ||
-                            hours.Any(h => h < 1 || h > long.MaxValue / 3600 / profile.Steps.Count)) throw new ArgumentException();
+                        if (temperatures.Length != profile.Steps.Count || seconds.Length != profile.Steps.Count ||
+                            seconds.Length == 0 || seconds.Any(value => value < 1 || value > long.MaxValue / seconds.Length)) throw new ArgumentException();
                         var steps = profile.Steps.Select((step, i) => step with
                         {
-                            TargetC = temperatures[i], DurationSeconds = hours[i] * 3600
+                            TargetC = temperatures[i], DurationSeconds = seconds[i]
                         }).ToList();
                         await client.EditProfileAsync(id, new(token, profile with { Steps = steps }), ct);
                         Message = "Draft profile saved.";
@@ -76,7 +76,7 @@ public sealed class WorkspaceModel(OperatorClient client) : PageModel
                 }
             }
         }
-        catch (ArgumentException) { Message = "Check the name, temperatures and whole hours, then try again."; }
+        catch (ArgumentException) { Message = "Check the name, temperatures and whole seconds, then try again."; }
         catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.UnprocessableEntity)
         {
             Message = ex.StatusCode == HttpStatusCode.Conflict ? "Recipe changed. Review the latest version before saving."
