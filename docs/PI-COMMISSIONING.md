@@ -33,6 +33,10 @@ Owner report, 2027-01-01. The deployment file selects one probe and matching con
 
 For each absent feature record the owner's explicit decision and the reviewed consequence. Close BIOT-026 only after the owner confirms the inventory, limits, criteria and qualified review plan with a date and evidence reference. Resolve any conflicts before starting BIOT-027.
 
+### Wiring documentation for BIOT-027
+
+Keep editable diagrams and rendered copies under `docs/` and link them from the README. Start with a system overview. Once the exact components are confirmed, document the Pi Zero 2 W header pin numbers and GPIO names, each MAX31865 board and probe variant, the circulation fan, and each relay and load separately. Show power domains, independent protection and the physical stop. Reference the specific manufacturer drawings and record diagram revisions and review status. Keep drafts clearly marked until the qualified reviewer verifies the installation against the drawings.
+
 ### Limits to agree before implementation
 
 | Quantity | Required record | Approved values and source |
