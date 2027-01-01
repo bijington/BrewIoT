@@ -1,5 +1,3 @@
-﻿using BrewIoT.Client.Devices;
-using BrewIoT.Client.Recipes;
 using Microsoft.Extensions.Logging;
 
 namespace BrewIoT.Client;
@@ -20,11 +18,6 @@ public static class MauiProgram
 #if DEBUG
 		builder.Logging.AddDebug();
 #endif
-		
-		const string apiUrl = "https://localhost:7207";
-
-		builder.Services.AddDevices(apiUrl);
-		builder.Services.AddRecipes(apiUrl);
 
 		return builder.Build();
 	}

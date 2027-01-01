@@ -6,12 +6,12 @@ This first slice specifies a job selection and the executable start message. It 
 
 | Boundary | Responsibility |
 |---|---|
-| Web and MAUI → Shared.Models | Both typed clients use the same device, reading and recipe types. Legacy routes retain integer keys and numeric enums. The new HTTP types live in `BrewIoT.Shared.Models.Http.V1` and use source-generated JSON metadata for native compilation. |
-| API → Data | `LegacyProjections` translates database columns to response DTOs in LINQ. LegacyJobRecorder owns the old association check and never dispatches. Persistence types stay internal to the server boundary. |
+| Web and MAUI → Shared.Models | OperatorClient uses UUIDs and source-generated JSON for the [v1 API](OPERATOR-API.md). |
+| API → Data | Only the API accesses persistence. It exposes explicit v1 DTOs. |
 | Device.Contracts | Independent .NET 11 MQTT payload codec for future server and Pi adapters. It references neither the full recipe model nor a broker client. Controller transport and topic rules follow in BIOT-012 and BIOT-018. |
 | Device.Core | Package-free .NET Standard 2.1 clock, sampled temperature and local output ports. Time since sampling uses the same monotonic clock, while UTC is for correlation. Signed demand spans −1 through +1, with zero as default. It is not a remote command or a relay duty cycle. |
 
-Neither the API nor the Pi host consumes the new command yet. Attach adapters when their consumers exist. The current Device.Api HTTP polling prototype is outside the execution core. Keep the shared authenticated HTTP/SignalR client work in BIOT-021. Defer policy, transport, checkpoint implementations, sensor validity and interlock behaviour to M4.
+Neither the API nor the Pi host consumes the new command yet. Attach adapters when their consumers exist. Keep the shared authenticated HTTP/SignalR client work in BIOT-021. Defer policy, transport, checkpoint implementations, sensor validity and interlock behaviour to M4.
 
 ## HTTP v1
 
@@ -44,4 +44,4 @@ The byte and step limits are initial engineering bounds for BIOT-012 review. The
 
 ## Verification
 
-Run `dotnet test tests/BrewIoT.Contracts.Tests` independently of MAUI and Meadow. After building the server and a native target, run `python3 scripts/check-boundaries.py` to inspect resolved references, then `python3 scripts/smoke-api.py` for the isolated legacy HTTP/SQLite round trips. CI splits dependency checks between the runners that restore those projects.
+Run `dotnet test tests/BrewIoT.Contracts.Tests` independently of MAUI and Meadow. After building the server and a native target, run `python3 scripts/check-boundaries.py` to inspect resolved references, then `python3 scripts/smoke-api.py` for the authenticated v1 HTTP/SQLite round trips. CI splits dependency checks between the runners that restore those projects.

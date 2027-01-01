@@ -1,0 +1,109 @@
+"""Authenticated v1 contract checks shared by both API smoke runs."""
+import json
+import urllib.error
+import urllib.request
+import uuid
+
+
+def verify(base, operator, reader):
+    def call(method, path, data=None, status=200, token=operator):
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        request = urllib.request.Request(base + "/api/v1/" + path,
+                                         None if data is None else json.dumps(data).encode(),
+                                         headers=headers, method=method)
+        try:
+            response = urllib.request.urlopen(request, timeout=10)
+        except urllib.error.HTTPError as error:
+            response = error
+        with response:
+            body = response.read()
+            if response.status != status:
+                raise AssertionError(f"{method} {path} expected {status}, got {response.status}: {body[:300]}")
+            return json.loads(body) if body and status < 400 else None
+
+    def token_of(value):
+        return {"concurrencyToken": value["concurrencyToken"]}
+
+    call("GET", "recipes", status=401, token=None)
+    call("GET", "devices", status=401, token="wrong")
+    call("POST", "recipes", {"name": "Denied"}, 403, reader)
+    assert call("GET", "recipes", token=reader) == []
+    call("GET", "recipes?limit=101", status=422)
+    call("GET", f"versions/{uuid.uuid4()}", status=404)
+    call("POST", "recipes", {"name": "Bad", "status": "published"}, 400)
+    call("POST", "recipes", {"name": "Bad", "targetOriginalGravity": 1.000001}, 422)
+    call("POST", "recipes", {"name": "Bad", "ingredients": [None]}, 422)
+
+    step = dict(order=1, name="Primary", phase="fermentation", targetC=18.125, toleranceC=0.2,
+                controlMode="auto", timingMode="fromTarget", durationSeconds=600, stabilisationSeconds=60)
+    profile = dict(name="Ale", steps=[step])
+    draft = call("POST", "recipes", {"name": "Simple", "profile": profile}, 201)
+    version = "versions/" + draft["id"]
+    batch_input = {"recipeVersionId": draft["id"], "batchName": "First"}
+    call("POST", "batches", batch_input, 422)
+    call("POST", "jobs", {"batchId": str(uuid.UUID(int=0)), "deviceId": str(uuid.uuid4())}, 400)
+    call("POST", "jobs", {"batchId": draft["id"], "deviceId": str(uuid.uuid4())}, 422)
+    published = call("POST", version + "/publish", token_of(draft))
+    call("PUT", version + "/profile", dict(published, profile=None), 409)
+    assert call("GET", version)["status"] == "published"
+    batch = call("POST", "batches", batch_input, 201)
+    batches = "batches/" + batch["id"]
+    assert call("GET", "batches?recipeVersionId=" + draft["id"]) == [batch]
+    edit = dict(version=0, batchName="Updated", batchNumber="01", notes=None)
+    assert call("PUT", batches, edit)["version"] == 1
+    call("PUT", batches, edit, 409)
+
+    device = call("POST", "devices", dict(name="Tank", platform="Pi", firmwareVersion="1", protocolVersion=1), 201)
+    devices = "devices/" + device["id"]
+    assert call("GET", devices) == device
+    assert call("GET", "devices") == [device]
+    call("PUT", devices, dict(version=0, name="Tank B"))
+    call("PUT", devices, dict(version=0, name="Stale"), 409)
+    policy = call("GET", devices + "/policy")
+    assert policy["lossMode"] == "pause" and policy["lastAcknowledgedRevision"] is None
+    setting = dict(token_of(policy), lossMode="continue", lossTimeoutSeconds=30, continueMaxOfflineSeconds=600)
+    changed = call("PUT", devices + "/policy", setting)
+    assert changed["revisionNumber"] == 2 and changed["lastAcknowledgedRevision"] is None
+    call("PUT", devices + "/policy", setting, 409)
+    call("POST", "jobs", dict(deviceId=device["id"], batchId=batch["id"]), 409)
+    call("DELETE", batches + "?version=0", status=409)
+    call("DELETE", batches + "?version=1", status=204)
+    call("DELETE", devices + "?version=1", status=204)
+    assert not call("GET", "devices") and not call("GET", "batches")
+
+    step_id, hop_id = str(uuid.uuid4()), str(uuid.uuid4())
+    linked = dict(name="Amber", targetOriginalGravity=1.05321, batchVolumeMl=20000,
+                  profile=dict(name="Ale", steps=[dict(step, id=step_id)]),
+                  ingredients=[dict(id=hop_id, name="Cascade", order=1, category="hop",
+                                    additionStage="fermentation", fermentationStepId=step_id,
+                                    hop=dict(massGrams=42.123, form="pellet"))],
+                  processSteps=[dict(order=1, phase="mash", name="Mash", targetC=66.123)],
+                  targetWater=dict(calciumMgPerL=45.123),
+                  packaging=dict(method="bottle", primingIngredientId=hop_id))
+    full = call("POST", "recipes", linked, 201)
+    version = "versions/" + full["id"]
+    assert call("GET", version) == full
+    original = full["content"]
+    updated = dict(original["profile"], steps=[dict(original["profile"]["steps"][0], targetC=19.123)])
+    token = call("PUT", version + "/profile", dict(token_of(full), profile=updated))
+    call("PUT", version + "/profile", dict(token, profile=None), 422)
+    metadata = dict(name="New name", description="Draft", notes="Sample")
+    call("PUT", version + "/metadata", dict(token_of(full), **metadata), 409)
+    token = call("PUT", version + "/metadata", dict(token, **metadata))
+    assert call("GET", version)["content"] == dict(original, profile=updated, **metadata)
+    token = call("POST", version + "/publish", token)
+    copy = call("POST", version + "/duplicate", dict(token, name="Copy"), 201)
+    assert copy["recipeId"] != full["recipeId"]
+    assert copy["content"]["ingredients"][0]["fermentationStepId"] == copy["content"]["profile"]["steps"][0]["id"] != step_id
+    assert copy["content"]["ingredients"][0]["id"] == copy["content"]["packaging"]["primingIngredientId"] != hop_id
+    revision = call("POST", version + "/draft", dict(token, name="Second"), 201)
+    assert revision["revisionNumber"] == 2 and revision["recipeId"] == full["recipeId"]
+    assert len(call("GET", f"recipes/{full['recipeId']}/versions")) == 2
+    assert len(call("GET", "recipes?offset=1&limit=1")) == 1
+    call("POST", version + "/archive", token, 409)
+    call("POST", "versions/" + revision["id"] + "/archive", token_of(revision), 204)
+    call("POST", "versions/" + revision["id"] + "/publish", token_of(revision), 409)
+    assert len(call("GET", "recipes")) == 2 and len(call("GET", "recipes?includeArchived=true")) == 3
+    print("Authenticated v1 recipe, batch, device, policy and blocked job requests passed")

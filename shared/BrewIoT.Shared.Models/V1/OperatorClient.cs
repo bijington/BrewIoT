@@ -1,0 +1,98 @@
+using System;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace BrewIoT.Shared.Models.V1;
+
+// Each host supplies the base address and credential handler. Never put credentials in URLs.
+public sealed class OperatorClient(HttpClient http)
+{
+    static OperatorJson Json => OperatorJson.Default;
+
+    public Task<VersionSummary[]> RecipesAsync(int offset = 0, int limit = 25, CancellationToken ct = default) =>
+        Get($"recipes?offset={offset}&limit={limit}", Json.VersionSummaryArray, ct);
+
+    public Task<VersionSummary[]> VersionsAsync(Guid recipeId, int offset = 0, int limit = 25, CancellationToken ct = default) =>
+        Get($"recipes/{recipeId}/versions?offset={offset}&limit={limit}", Json.VersionSummaryArray, ct);
+
+    public Task<VersionDto> VersionAsync(Guid id, CancellationToken ct = default) =>
+        Get($"versions/{id}", Json.VersionDto, ct);
+
+    public Task<VersionDto> CreateAsync(RecipeContent content, CancellationToken ct = default) =>
+        Send(HttpMethod.Post, "recipes", content, Json.RecipeContent, Json.VersionDto, ct);
+
+    public Task<RevisionRequest> EditProfileAsync(Guid id, ProfileEdit edit, CancellationToken ct = default) =>
+        Send(HttpMethod.Put, $"versions/{id}/profile", edit, Json.ProfileEdit, Json.RevisionRequest, ct);
+
+    public Task<RevisionRequest> EditMetadataAsync(Guid id, MetadataEdit edit, CancellationToken ct = default) =>
+        Send(HttpMethod.Put, $"versions/{id}/metadata", edit, Json.MetadataEdit, Json.RevisionRequest, ct);
+
+    public Task<RevisionRequest> PublishAsync(Guid id, RevisionRequest input, CancellationToken ct = default) =>
+        Send(HttpMethod.Post, $"versions/{id}/publish", input, Json.RevisionRequest, Json.RevisionRequest, ct);
+
+    public Task<VersionDto> DraftAsync(Guid id, CopyRequest input, CancellationToken ct = default) =>
+        Send(HttpMethod.Post, $"versions/{id}/draft", input, Json.CopyRequest, Json.VersionDto, ct);
+
+    public Task<VersionDto> DuplicateAsync(Guid id, CopyRequest input, CancellationToken ct = default) =>
+        Send(HttpMethod.Post, $"versions/{id}/duplicate", input, Json.CopyRequest, Json.VersionDto, ct);
+
+    public Task ArchiveRecipeAsync(Guid id, RevisionRequest input, CancellationToken ct = default) =>
+        Archive(HttpMethod.Post, $"versions/{id}/archive", JsonContent.Create(input, Json.RevisionRequest), ct);
+
+    public Task<BatchDto[]> BatchesAsync(int offset = 0, int limit = 25, CancellationToken ct = default) =>
+        Get($"batches?offset={offset}&limit={limit}", Json.BatchDtoArray, ct);
+
+    public Task<BatchDto> BatchAsync(Guid id, CancellationToken ct = default) => Get($"batches/{id}", Json.BatchDto, ct);
+
+    public Task<BatchDto> CreateBatchAsync(BatchCreate input, CancellationToken ct = default) =>
+        Send(HttpMethod.Post, "batches", input, Json.BatchCreate, Json.BatchDto, ct);
+
+    public Task<BatchDto> EditBatchAsync(Guid id, BatchEdit input, CancellationToken ct = default) =>
+        Send(HttpMethod.Put, $"batches/{id}", input, Json.BatchEdit, Json.BatchDto, ct);
+
+    public Task ArchiveBatchAsync(Guid id, long version, CancellationToken ct = default) =>
+        Archive(HttpMethod.Delete, $"batches/{id}?version={version}", null, ct);
+
+    public Task<DeviceDto[]> DevicesAsync(int offset = 0, int limit = 25, CancellationToken ct = default) =>
+        Get($"devices?offset={offset}&limit={limit}", Json.DeviceDtoArray, ct);
+
+    public Task<DeviceDto> DeviceAsync(Guid id, CancellationToken ct = default) => Get($"devices/{id}", Json.DeviceDto, ct);
+
+    public Task<DeviceDto> RegisterAsync(DeviceCreate input, CancellationToken ct = default) =>
+        Send(HttpMethod.Post, "devices", input, Json.DeviceCreate, Json.DeviceDto, ct);
+
+    public Task<DeviceDto> RenameAsync(Guid id, DeviceEdit input, CancellationToken ct = default) =>
+        Send(HttpMethod.Put, $"devices/{id}", input, Json.DeviceEdit, Json.DeviceDto, ct);
+
+    public Task ArchiveDeviceAsync(Guid id, long version, CancellationToken ct = default) =>
+        Archive(HttpMethod.Delete, $"devices/{id}?version={version}", null, ct);
+
+    public Task<PolicyDto> PolicyAsync(Guid id, CancellationToken ct = default) =>
+        Get($"devices/{id}/policy", Json.PolicyDto, ct);
+
+    public Task<PolicyDto> RequestPolicyAsync(Guid id, PolicyEdit input, CancellationToken ct = default) =>
+        Send(HttpMethod.Put, $"devices/{id}/policy", input, Json.PolicyEdit, Json.PolicyDto, ct);
+
+    async Task<T> Get<T>(string path, JsonTypeInfo<T> type, CancellationToken ct) =>
+        await http.GetFromJsonAsync("api/v1/" + path, type, ct) ?? throw new JsonException("Empty response.");
+
+    async Task<T> Send<TInput, T>(HttpMethod method, string path, TInput data, JsonTypeInfo<TInput> input,
+        JsonTypeInfo<T> output, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(method, "api/v1/" + path) { Content = JsonContent.Create(data, input) };
+        using var response = await http.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync(output, ct) ?? throw new JsonException("Empty response.");
+    }
+
+    async Task Archive(HttpMethod method, string path, HttpContent? data, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(method, "api/v1/" + path) { Content = data };
+        using var response = await http.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+    }
+}
